@@ -72,6 +72,15 @@
                 📥 Load Quotation
               </button>
             </div>
+            <button
+              v-if="form.customer_id"
+              type="button"
+              @click="showCustomerCreditModal = true"
+              class="h-[34px] px-2.5 rounded-[5px] border border-blue-200 bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100"
+              title="View customer credit history"
+            >
+              Credit
+            </button>
           </div>
         </div>
 
@@ -1062,7 +1071,7 @@
         <div class="space-y-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-2">Payment Method</label>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid gap-2" :class="form.customer_id ? 'grid-cols-3' : 'grid-cols-2'">
               <button
                 ref="cashPaymentButton"
                 type="button"
@@ -1091,6 +1100,21 @@
                 ]"
               >
                 Card
+              </button>
+              <button
+                v-if="form.customer_id"
+                type="button"
+                @click="selectPaymentMethod(2)"
+                @keydown.enter.prevent.stop="selectPaymentMethod(2)"
+                @keydown.space.prevent.stop="selectPaymentMethod(2)"
+                :class="[
+                  'px-4 py-2.5 rounded-[5px] text-sm font-semibold transition border',
+                  paymentMethod === 2
+                    ? 'bg-orange-600 border-orange-600 text-white'
+                    : 'bg-white border-gray-300 text-gray-700 hover:bg-orange-50'
+                ]"
+              >
+                Credit
               </button>
             </div>
           </div>
@@ -1432,6 +1456,70 @@
       </div>
     </div>
 
+    <!-- Customer Credit History Modal -->
+    <Modal :show="showCustomerCreditModal" @close="showCustomerCreditModal = false" max-width="lg">
+      <div v-if="selectedCustomer" class="p-6 bg-white">
+        <div class="flex items-start justify-between gap-4 mb-5">
+          <div>
+            <h2 class="text-xl font-bold text-gray-900">{{ selectedCustomer.name }}</h2>
+            <p class="text-sm text-gray-500">{{ selectedCustomer.phone_number || "No phone number" }}</p>
+          </div>
+          <button
+            type="button"
+            @click="showCustomerCreditModal = false"
+            class="text-gray-400 hover:text-gray-700 text-xl"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 mb-5">
+          <div class="rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <p class="text-xs text-gray-500">Credit Limit</p>
+            <p class="font-bold text-gray-900">{{ page.props.currency || "Rs." }} {{ (parseFloat(selectedCustomer.credit_limit)||0).toFixed(2) }}</p>
+          </div>
+          <div class="rounded-lg border border-red-200 bg-red-50 p-3">
+            <p class="text-xs text-red-600">Credit Used</p>
+            <p class="font-bold text-red-700">{{ page.props.currency || "Rs." }} {{ (parseFloat(selectedCustomer.credit_used)||0).toFixed(2) }}</p>
+          </div>
+          <div class="rounded-lg border border-green-200 bg-green-50 p-3">
+            <p class="text-xs text-green-600">Available</p>
+            <p class="font-bold text-green-700">{{ page.props.currency || "Rs." }} {{ (parseFloat(selectedCustomer.credit_available)||0).toFixed(2) }}</p>
+          </div>
+        </div>
+
+        <h3 class="text-sm font-bold text-gray-800 mb-2">Recent Credit History</h3>
+        <div class="max-h-64 overflow-y-auto border border-gray-200 rounded-lg">
+          <div
+            v-for="sale in (selectedCustomer.credit_history || [])"
+            :key="sale.id"
+            class="grid grid-cols-4 gap-2 px-3 py-2 text-xs border-b last:border-b-0"
+          >
+            <div>
+              <p class="font-semibold text-gray-800">{{ sale.invoice_no }}</p>
+              <p class="text-gray-500">{{ sale.sale_date }}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-gray-500">Amount</p>
+              <p class="font-semibold">{{ (parseFloat(sale.net_amount)||0).toFixed(2) }}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-gray-500">Paid</p>
+              <p class="font-semibold text-green-700">{{ (parseFloat(sale.paid_amount)||0).toFixed(2) }}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-gray-500">Due</p>
+              <p class="font-bold" :class="(parseFloat(sale.balance)||0)>0 ? 'text-red-600' : 'text-green-700'">{{ (parseFloat(sale.balance)||0).toFixed(2) }}</p>
+            </div>
+          </div>
+          <div v-if="!(selectedCustomer.credit_history || []).length" class="px-3 py-6 text-center text-sm text-gray-500">
+            No sales history found
+          </div>
+        </div>
+      </div>
+    </Modal>
+
     <!-- Customer Create Modal -->
     <CustomerCreateModal v-model:open="showQuickAddCustomer" />
   </AppLayout>
@@ -1497,6 +1585,9 @@ const getCustomerName = (customerId) => {
   if (!customerId) return '';
   return activeCustomers.value.find((c) => c.id === customerId)?.name || '';
 };
+const selectedCustomer = computed(() =>
+  props.customers.find((customer) => customer.id === form.customer_id) || null
+);
 
 const form = useForm({
   invoice_no: props.invoice_no,
@@ -1512,6 +1603,14 @@ const form = useForm({
   paid_amount: 0,
   payments: [], // Multiple payments
   quotation_id: null, // Track loaded quotation for status update
+});
+
+watch(() => form.customer_id, (customerId) => {
+  if (customerId) {
+    showCustomerCreditModal.value = true;
+  } else {
+    showCustomerCreditModal.value = false;
+  }
 });
 
 const customDiscountType = ref('fixed');
@@ -1533,6 +1632,7 @@ const printReceiptButton = ref(null);
 const showSuccessModal = ref(false);
 const showPaymentModal = ref(false);
 const showProductModal = ref(false);
+const showCustomerCreditModal = ref(false);
 const showQuickAddCustomer = ref(false);
 const showClosingModal = ref(false);
 const showHeldBillsModal = ref(false);
@@ -1798,7 +1898,9 @@ const netAmount = computed(() => {
 });
 
 const totalPaid = computed(() => {
-  return form.payments.reduce((sum, payment) => sum + parseFloat(payment.amount), 0);
+  return form.payments
+    .filter((payment) => payment.payment_type !== 2)
+    .reduce((sum, payment) => sum + parseFloat(payment.amount), 0);
 });
 
 const balance = computed(() => {
@@ -1837,7 +1939,7 @@ const getPaymentTypeText = (type) => {
   const types = {
     0: "Cash",
     1: "Card",
-    //  2: 'Credit'
+    2: "Credit",
   };
   return types[type] || "Cash";
 };
@@ -2123,6 +2225,7 @@ const deleteHeldBill = (bill) => {
 // Add payment
 const addPayment = async () => {
   const parsedAmount = parseFloat(paymentAmount.value);
+  const selectedPaymentMethod = paymentMethod.value;
 
   if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
     alert("Please enter a valid amount");
@@ -2130,6 +2233,16 @@ const addPayment = async () => {
   }
 
   const remaining = netAmount.value - totalPaid.value;
+  if (selectedPaymentMethod === 2) {
+    if (!form.customer_id) {
+      alert("Please select a customer before using Credit.");
+      return;
+    }
+    if (parsedAmount > remaining) {
+      alert(`Credit amount cannot exceed remaining balance: Rs. ${(remaining||0).toFixed(2)}`);
+      return;
+    }
+  }
   // Allow overpayment only for cash
   if (paymentMethod.value !== 0 && parsedAmount > remaining) {
     alert(`Amount cannot exceed remaining balance: Rs. ${(remaining||0).toFixed(2)}`);
@@ -2137,13 +2250,13 @@ const addPayment = async () => {
   }
 
   form.payments.push({
-    payment_type: paymentMethod.value,
+    payment_type: selectedPaymentMethod,
     amount: parsedAmount,
   });
 
   await logActivity("create", "sales", {
     action: "add_payment",
-    payment_type: getPaymentTypeText(paymentMethod.value),
+    payment_type: getPaymentTypeText(selectedPaymentMethod),
     amount: parsedAmount,
   });
 
@@ -2151,7 +2264,7 @@ const addPayment = async () => {
   paymentMethod.value = 0;
 
   // Auto-close modal if fully paid or overpaid (for cash)
-  if (balance.value <= 0) {
+  if (selectedPaymentMethod === 2 || balance.value <= 0) {
     showPaymentModal.value = false;
   }
 };

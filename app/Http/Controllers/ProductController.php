@@ -377,6 +377,10 @@ class ProductController extends Controller
     public function destroy(Product $product)
     {
         try {
+            if ((int) $product->status === 2) {
+                return redirect()->back()->with('error', 'The default product cannot be deleted.');
+            }
+
             // Set status to inactive before soft deleting
             $product->status = 0;
             $product->save();

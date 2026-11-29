@@ -123,6 +123,18 @@
                   >
                     {{ $t('common.edit') }}
                   </button>
+                  <button
+                    @click="openDeleteModal(category)"
+                    :disabled="category.status == 2"
+                    :class="[
+                      'px-4 py-2 text-xs font-medium rounded-[5px] transition-all duration-300',
+                      category.status == 2
+                        ? 'bg-gray-400 text-gray-200 cursor-not-allowed opacity-50'
+                        : 'text-white bg-red-600 hover:bg-red-700 hover:shadow-lg hover:scale-105',
+                    ]"
+                  >
+                    {{ $t('common.delete') }}
+                  </button>
                 </div>
               </td>
             </tr>
@@ -171,6 +183,13 @@
       :categories="categories.data"
       v-if="selectedCategory"
     />
+
+    <!-- Delete Modal -->
+    <CategoryDeleteModal
+      v-model:open="isDeleteModalOpen"
+      :category="selectedCategoryForDelete"
+      v-if="selectedCategoryForDelete"
+    />
   </AppLayout>
 </template>
 
@@ -188,6 +207,7 @@ import { useI18n } from "vue-i18n";
 
 import CategoryCreateModal from "./Components/CategoryCreateModal.vue";
 import CategoryEditModal from "./Components/CategoryEditModal.vue";
+import CategoryDeleteModal from "./Components/CategoryDeleteModal.vue";
 
 useI18n();
 
@@ -214,7 +234,9 @@ const props = defineProps({
  */
 const isCreateModalOpen = ref(false);
 const isEditModalOpen = ref(false);
+const isDeleteModalOpen = ref(false);
 const selectedCategory = ref(null);
+const selectedCategoryForDelete = ref(null);
 const search = ref(props.filters?.search || "");
 let searchDebounceTimer = null;
 
@@ -259,5 +281,18 @@ const openCreateModal = () => {
 const openEditModal = (category) => {
   selectedCategory.value = category;
   isEditModalOpen.value = true;
+};
+
+/**
+ * Open Delete Category Modal
+ *
+ * @param {Object} category - Category object to delete
+ */
+const openDeleteModal = (category) => {
+  if (!category || !category.id || category.status == 2) {
+    return;
+  }
+  selectedCategoryForDelete.value = category;
+  isDeleteModalOpen.value = true;
 };
 </script>

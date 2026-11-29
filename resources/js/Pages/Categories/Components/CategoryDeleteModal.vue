@@ -33,7 +33,7 @@
                   as="h3"
                   class="text-2xl font-bold bg-gradient-to-r from-red-600 to-orange-600 bg-clip-text text-transparent"
                 >
-                  âš ï¸ Delete Category
+                  Delete Category
                 </DialogTitle>
                 <button
                   type="button"

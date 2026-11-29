@@ -63,9 +63,28 @@ class SaleController extends Controller
             }
         });
 
-    $customers = Customer::select('id', 'name', 'status')
-        ->orderBy('id', 'desc')
-        ->get();
+    $customers = Customer::select('id', 'name', 'phone_number', 'credit_limit', 'status')
+    ->orderBy('id', 'desc')
+    ->get()
+    ->map(function ($customer) {
+        $sales = Sale::where('customer_id', $customer->id)
+            ->latest('sale_date')
+            ->latest('id')
+            ->limit(10)
+            ->get(['id', 'invoice_no', 'sale_date', 'net_amount', 'paid_amount', 'balance']);
+
+        $creditUsed = (float) Sale::where('customer_id', $customer->id)
+            ->where('balance', '>', 0)
+            ->sum('balance');
+
+        $creditLimit = (float) ($customer->credit_limit ?? 0);
+
+        $customer->setAttribute('credit_used', round($creditUsed, 2));
+        $customer->setAttribute('credit_available', round(max(0, $creditLimit - $creditUsed), 2));
+        $customer->setAttribute('credit_history', $sales);
+
+        return $customer;
+    });
 
         $brands = Brand::select('id', 'name')
             ->orderBy('id', 'desc')
@@ -208,6 +227,7 @@ class SaleController extends Controller
             'discount' => 'nullable|numeric|min:0',
             'custom_discount_type' => 'nullable|in:fixed,percentage',
             'custom_discount_value' => 'nullable|numeric|min:0',
+            'customer_id' => 'nullable|exists:customers,id',
             'payments' => 'required|array|min:1',
             'payments.*.payment_type' => 'required|in:0,1,2',
             'payments.*.amount' => 'required|numeric|min:0',
@@ -242,9 +262,31 @@ class SaleController extends Controller
             $discount = round(max(0, min($discount, $totalAmount)), 2);
             $netAmount = $totalAmount - $discount;
 
-            // Calculate total paid from all payments
-            $totalPaid = collect($request->payments)->sum('amount');
+            // Credit payments do not reduce the amount the customer owes.
+            $totalPaid = collect($request->payments)
+                ->where('payment_type', '!=', 2)
+                ->sum('amount');
             $balance = $netAmount - $totalPaid;
+
+            $creditPayments = collect($request->payments)
+                ->where('payment_type', 2)
+                ->sum('amount');
+
+            if ($creditPayments > 0) {
+                if (!$request->customer_id) {
+                    return back()->withErrors([
+                        'customer_id' => 'Please select a customer before using Credit payment.',
+                    ]);
+                }
+
+                Customer::findOrFail($request->customer_id);
+
+                if ($creditPayments > $balance) {
+                    return back()->withErrors([
+                        'payments' => 'Credit amount cannot exceed the remaining balance.',
+                    ]);
+                }
+            }
 
             // Convert customer_type to integer (1 = Retail, 2 = Wholesale)
             $type = $request->customer_type === 'wholesale' ? 2 : 1;

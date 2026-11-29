@@ -230,6 +230,18 @@
                     {{ $t('common.edit') }}
                   </button>
                   <button
+                    @click="openDeleteModal(product)"
+                    :disabled="product.status == 2"
+                    :class="[
+                      'px-4 py-2 text-xs font-medium rounded-[5px] transition-all duration-300',
+                      product.status == 2
+                        ? 'bg-gray-400 text-gray-200 cursor-not-allowed opacity-50'
+                        : 'text-white bg-red-600 hover:bg-red-700 hover:scale-105',
+                    ]"
+                  >
+                    {{ $t('common.delete') }}
+                  </button>
+                  <button
                     @click="openDuplicateModal(product)"
                     class="px-4 py-2 text-xs font-medium text-white bg-purple-600 rounded-[5px] hover:bg-purple-700 hover:scale-105 transition-all duration-300"
                   >
@@ -335,6 +347,10 @@
       v-model:open="isStockUpdateModalOpen"
       :product="selectedProductForStockUpdate"
     />
+    <ProductDeleteModal
+      v-model:open="isDeleteModalOpen"
+      :product="selectedProductForDelete"
+    />
   </AppLayout>
 </template>
 
@@ -357,6 +373,7 @@ import ProductViewModal from "./Components/ProductViewModal.vue";
 import ProductEditModal from "./Components/ProductEditModal.vue";
 import ProductDuplicateModal from "./Components/ProductDuplicateModal.vue";
 import ProductStockUpdateModal from "./Components/ProductStockUpdateModal.vue";
+import ProductDeleteModal from "./Components/ProductDeleteModal.vue";
 
 /**
  * Component Props
@@ -421,10 +438,12 @@ const isViewModalOpen = ref(false);
 const isEditModalOpen = ref(false);
 const isDuplicateModalOpen = ref(false);
 const isStockUpdateModalOpen = ref(false);
+const isDeleteModalOpen = ref(false);
 const selectedProduct = ref(null);
 const selectedProductForView = ref(null);
 const selectedProductForDuplicate = ref(null);
 const selectedProductForStockUpdate = ref(null);
+const selectedProductForDelete = ref(null);
 const search = ref(props.filters?.search || "");
 let searchDebounceTimer = null;
 

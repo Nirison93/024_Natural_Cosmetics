@@ -129,6 +129,10 @@ class CategoryController extends Controller
      */
     public function destroy(Category $category)
     {
+        if ((int) $category->status === 2) {
+            return redirect()->back()->with('error', 'The default category cannot be deleted.');
+        }
+
         // Set status to inactive before soft deleting
         $category->status = 0;
         $category->save();
