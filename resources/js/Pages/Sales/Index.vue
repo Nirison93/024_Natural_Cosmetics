@@ -610,6 +610,14 @@
                   >
                 </div>
 
+                <div class="-mx-1 flex justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 shadow-sm">
+                  <span class="font-bold">Total Product Cost:</span>
+                  <span class="font-bold"
+                    >({{ page.props.currency || "Rs." }})
+                    {{ (totalProductCost||0).toFixed(2) }}</span
+                  >
+                </div>
+
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <label class="text-xs font-medium text-gray-400">Custom Discount</label>
@@ -1628,6 +1636,9 @@ const loadQuotationData = () => {
     product_id: item.product_id,
     product_name: item.product_name,
     price: parseFloat(item.price),
+    purchase_price: parseFloat(
+      props.products.find((product) => product.id === item.product_id)?.purchase_price
+    ) || 0,
     market_price: parseFloat(item.market_price) || 0,
     retail_price: parseFloat(item.retail_price),
     wholesale_price: parseFloat(item.wholesale_price),
@@ -1776,6 +1787,12 @@ const totalProductDiscount = computed(() => {
   return result;
 });
 
+const totalProductCost = computed(() => {
+  return form.items.reduce((sum, item) => {
+    return sum + (parseFloat(item.purchase_price) || 0) * (parseFloat(item.quantity) || 0);
+  }, 0);
+});
+
 const netAmount = computed(() => {
   return totalAmount.value - customDiscountAmount.value;
 });
@@ -1868,6 +1885,7 @@ const addByBarcode = () => {
         product_id: product.id,
         product_name: product.name,
         price: parseFloat(price),
+        purchase_price: parseFloat(product.purchase_price) || 0,
         market_price: parseFloat(product.market_price) || 0,
         quantity: 1,
         sale_unit: product.salesUnit ? product.salesUnit.name : 'Not found',
@@ -1906,6 +1924,7 @@ const addToCart = (product) => {
       product_id: product.id,
       product_name: product.name,
       price: parseFloat(price),
+      purchase_price: parseFloat(product.purchase_price) || 0,
       market_price: parseFloat(product.market_price) || 0,
       quantity: productQuantities.value[product.id] || 1,
       sale_unit: product.salesUnit ? product.salesUnit.name : 'Not found',
@@ -2309,6 +2328,7 @@ const selectProductFromModal = async (product) => {
       product_id: product.id,
       product_name: product.name,
       price: parseFloat(price),
+      purchase_price: parseFloat(product.purchase_price) || 0,
       quantity: quantity,
       discount: product.discount
         ? {
@@ -2369,6 +2389,7 @@ const updateCartPrices = () => {
     const product = props.products.find((p) => p.id === item.product_id);
     if (product) {
       const selectedPrice = parseFloat(getCurrentPrice(product)) || 0;
+      item.purchase_price = parseFloat(product.purchase_price) || 0;
 
       if (item.discountApplied && item.discount) {
         item.originalPrice = selectedPrice;
