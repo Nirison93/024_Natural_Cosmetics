@@ -619,12 +619,21 @@
                   >
                 </div>
 
-                <div class="-mx-1 flex justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 shadow-sm">
-                  <span class="font-bold">Total Product Cost:</span>
-                  <span class="font-bold"
-                    >({{ page.props.currency || "Rs." }})
-                    {{ (totalProductCost||0).toFixed(2) }}</span
-                  >
+                <div class="-mx-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 shadow-sm">
+                  <div class="flex justify-between">
+                    <span class="font-bold">Total Product Cost:</span>
+                    <span class="font-bold"
+                      >({{ page.props.currency || "Rs." }})
+                      {{ (totalProductCost||0).toFixed(2) }}</span
+                    >
+                  </div>
+                  <div class="mt-1 flex justify-between border-t border-blue-200 pt-1">
+                    <span class="font-bold">Profit:</span>
+                    <span class="font-bold"
+                      >({{ page.props.currency || "Rs." }})
+                      {{ (expectedProfit||0).toFixed(2) }}</span
+                    >
+                  </div>
                 </div>
 
                 <div class="flex items-center justify-between gap-3">
@@ -780,6 +789,67 @@
         </div>
       </div>
     </div>
+
+    <!-- Barcode Match Selection Modal -->
+    <Modal :show="showBarcodeProductModal" @close="closeBarcodeProductModal" max-width="lg">
+      <div class="bg-white p-5 sm:p-6">
+        <div class="mb-4 flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-gray-900">Select Product</h2>
+            <p class="mt-1 text-sm text-gray-600">
+              Barcode <span class="font-mono font-semibold">{{ scannedBarcode }}</span>
+              matches multiple products. Choose one to add to the sale.
+            </p>
+          </div>
+          <button
+            type="button"
+            @click="closeBarcodeProductModal"
+            class="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="max-h-[60vh] space-y-2 overflow-y-auto">
+          <div
+            v-for="product in barcodeMatchedProducts"
+            :key="product.id"
+            class="flex flex-col gap-3 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="min-w-0">
+              <p class="truncate font-semibold text-gray-900">{{ product.name }}</p>
+              <p class="mt-1 text-xs text-gray-500">
+                {{ product.category?.name || "No category" }}
+                <span v-if="product.salesUnit"> · {{ product.salesUnit.name }}</span>
+              </p>
+              <p class="mt-1 text-sm text-gray-700">
+                Price: {{ page.props.currency || "Rs." }} {{ Number(getCurrentPrice(product) || 0).toFixed(2) }}
+                <span class="mx-1 text-gray-300">|</span>
+                Stock: {{ Number(product.shop_quantity_in_sales_unit ?? product.shop_quantity ?? 0) }}
+              </p>
+            </div>
+            <button
+              type="button"
+              @click="selectBarcodeProduct(product)"
+              class="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              Select
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-5 flex justify-end">
+          <button
+            type="button"
+            @click="closeBarcodeProductModal"
+            class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </Modal>
 
     <!-- Product Selection Modal -->
     <Modal :show="showProductModal" @close="closeProductModal" max-width="full">
@@ -1625,6 +1695,9 @@ const selectedProduct = ref(null);
 const selectedQuantity = ref(1);
 const barcodeInput = ref("");
 const barcodeField = ref(null);
+const showBarcodeProductModal = ref(false);
+const barcodeMatchedProducts = ref([]);
+const scannedBarcode = ref("");
 const productSearchField = ref(null);
 const cashPaymentButton = ref(null);
 const paymentAmountField = ref(null);
@@ -1897,6 +1970,10 @@ const netAmount = computed(() => {
   return totalAmount.value - customDiscountAmount.value;
 });
 
+const expectedProfit = computed(() => {
+  return netAmount.value - totalProductCost.value;
+});
+
 const totalPaid = computed(() => {
   return form.payments
     .filter((payment) => payment.payment_type !== 2)
@@ -1974,40 +2051,62 @@ const selectPriceType = (type) => {
 const addByBarcode = () => {
   if (!barcodeInput.value.trim()) return;
 
-  const product = props.products.find((p) => p.barcode === barcodeInput.value.trim());
+  const barcode = barcodeInput.value.trim();
+  const matches = props.products.filter((product) => String(product.barcode || "").trim() === barcode);
 
-  if (product) {
-    const existingIndex = form.items.findIndex((item) => item.product_id === product.id);
-    const price = getCurrentPrice(product);
-
-    if (existingIndex !== -1) {
-      form.items[existingIndex].quantity += 1;
-    } else {
-      form.items.push({
-        product_id: product.id,
-        product_name: product.name,
-        price: parseFloat(price),
-        purchase_price: parseFloat(product.purchase_price) || 0,
-        market_price: parseFloat(product.market_price) || 0,
-        quantity: 1,
-        sale_unit: product.salesUnit ? product.salesUnit.name : 'Not found',
-        discount: product.discount
-          ? {
-              name: product.discount.name,
-              value: product.discount.value,
-              type: product.discount.type,
-            }
-          : null,
-      });
-    }
-
+  if (matches.length === 1) {
+    addBarcodeProductToCart(matches[0]);
     barcodeInput.value = "";
     barcodeField.value?.focus();
+  } else if (matches.length > 1) {
+    scannedBarcode.value = barcode;
+    barcodeMatchedProducts.value = matches;
+    showBarcodeProductModal.value = true;
+    barcodeInput.value = "";
   } else {
-    alert("Product not found with barcode: " + barcodeInput.value);
+    alert("Product not found with barcode: " + barcode);
     barcodeInput.value = "";
     barcodeField.value?.focus();
   }
+};
+
+const addBarcodeProductToCart = (product) => {
+  const existingIndex = form.items.findIndex((item) => item.product_id === product.id);
+  const price = getCurrentPrice(product);
+
+  if (existingIndex !== -1) {
+    form.items[existingIndex].quantity += 1;
+    return;
+  }
+
+  form.items.push({
+    product_id: product.id,
+    product_name: product.name,
+    price: parseFloat(price),
+    purchase_price: parseFloat(product.purchase_price) || 0,
+    market_price: parseFloat(product.market_price) || 0,
+    quantity: 1,
+    sale_unit: product.salesUnit ? product.salesUnit.name : "Not found",
+    discount: product.discount
+      ? {
+          name: product.discount.name,
+          value: product.discount.value,
+          type: product.discount.type,
+        }
+      : null,
+  });
+};
+
+const selectBarcodeProduct = (product) => {
+  addBarcodeProductToCart(product);
+  closeBarcodeProductModal();
+};
+
+const closeBarcodeProductModal = () => {
+  showBarcodeProductModal.value = false;
+  barcodeMatchedProducts.value = [];
+  scannedBarcode.value = "";
+  barcodeField.value?.focus();
 };
 
 // Add product to cart
