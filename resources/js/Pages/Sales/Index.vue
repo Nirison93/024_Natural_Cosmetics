@@ -619,12 +619,21 @@
                   >
                 </div>
 
-                <div class="-mx-1 flex justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 shadow-sm">
-                  <span class="font-bold">Total Product Cost:</span>
-                  <span class="font-bold"
-                    >({{ page.props.currency || "Rs." }})
-                    {{ (totalProductCost||0).toFixed(2) }}</span
-                  >
+                <div class="-mx-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 shadow-sm">
+                  <div class="flex justify-between">
+                    <span class="font-bold">Total Product Cost:</span>
+                    <span class="font-bold"
+                      >({{ page.props.currency || "Rs." }})
+                      {{ (totalProductCost||0).toFixed(2) }}</span
+                    >
+                  </div>
+                  <div class="mt-1 flex justify-between border-t border-blue-200 pt-1">
+                    <span class="font-bold">Profit:</span>
+                    <span class="font-bold"
+                      >({{ page.props.currency || "Rs." }})
+                      {{ (expectedProfit||0).toFixed(2) }}</span
+                    >
+                  </div>
                 </div>
 
                 <div class="flex items-center justify-between gap-3">
@@ -1959,6 +1968,10 @@ const totalProductCost = computed(() => {
 
 const netAmount = computed(() => {
   return totalAmount.value - customDiscountAmount.value;
+});
+
+const expectedProfit = computed(() => {
+  return netAmount.value - totalProductCost.value;
 });
 
 const totalPaid = computed(() => {
