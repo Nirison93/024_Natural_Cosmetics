@@ -206,6 +206,8 @@ Route::middleware(['auth', 'role:0,1,2'])->group(function () {
     // Sales Management
     Route::resource('sales', SaleController::class, ['only' => ['index', 'store', 'update', 'destroy']]);
     Route::get('/sales-history', [SaleController::class, 'salesHistory'])->name('sales.all');
+    Route::get('/credit-bills', [SaleController::class, 'creditBills'])->name('sales.credit-bills');
+    Route::post('/credit-bills/pay', [SaleController::class, 'payCreditBill'])->name('sales.credit-bills.pay');
     Route::post('/cash-drawer/open', [CashDrawerController::class, 'open'])->name('cash-drawer.open');
     Route::post('/cash-drawer/close', [CashDrawerController::class, 'close'])->name('cash-drawer.close');
 });

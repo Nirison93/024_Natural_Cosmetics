@@ -259,6 +259,16 @@ onMounted(() => {
             <div class="text-sm text-gray-600">{{ $t('sales.view_all') }}</div>
           </Link>
 
+          <Link
+            v-if="[0, 1, 2].includes($page.props.auth.user.role)"
+            :href="route('sales.credit-bills')"
+            class="group bg-white p-5 rounded-xl border border-red-200 shadow-sm hover:shadow-xl hover:border-red-300 hover:-translate-y-0.5 transition-all duration-300"
+          >
+            <div class="text-3xl mb-3">🧾</div>
+            <div class="font-semibold text-gray-900 mb-1">Credit Bills</div>
+            <div class="text-sm text-gray-600">View and pay customer credit balances</div>
+          </Link>
+
           <!-- <Link
             v-if="[0, 1, 3].includes($page.props.auth.user.role)"
             :href="route('quotations.index')"
