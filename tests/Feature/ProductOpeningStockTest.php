@@ -36,6 +36,9 @@ class ProductOpeningStockTest extends TestCase
             $table->timestamps();
         });
 
+        $barcodeMigration = require database_path('migrations/2026_11_29_000001_allow_duplicate_product_barcodes.php');
+        $barcodeMigration->up();
+
         Schema::create('product_available_quantities', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('product_id');
@@ -121,6 +124,19 @@ class ProductOpeningStockTest extends TestCase
         $this->assertSame('4.00', $batch->available_sales_quantity);
         $this->assertEquals(4, $product->shop_quantity);
         $this->assertSame(1, ProductAvailableQuantity::count());
+    }
+
+    public function test_multiple_products_can_share_the_same_barcode(): void
+    {
+        foreach (['First product', 'Second product'] as $name) {
+            app(ProductController::class)->store($this->productRequest([
+                'name' => $name,
+                'barcode' => '1234567890123',
+                'quantity' => 0,
+            ]));
+        }
+
+        $this->assertSame(2, Product::where('barcode', '1234567890123')->count());
     }
 
     public function test_product_creation_creates_a_batch_even_without_opening_stock(): void
