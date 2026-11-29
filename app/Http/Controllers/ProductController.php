@@ -116,6 +116,7 @@ class ProductController extends Controller
         if ($search !== '') {
             $productsQuery->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('barcode', 'like', "%{$search}%")
                     ->orWhereHas('brand', function ($brandQuery) use ($search) {
                         $brandQuery->where('name', 'like', "%{$search}%");
                     })

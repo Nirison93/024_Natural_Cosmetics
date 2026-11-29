@@ -180,7 +180,7 @@ export default {
     create_manage: 'Create and manage products',
     add: 'Add Product',
     add_grn: 'Add GRN',
-    search_placeholder: 'Search by product name, brand, or category...',
+    search_placeholder: 'Search by product name, barcode, brand, or category...',
     product_info: 'Product Info',
     stock_info: 'Stock Info',
     barcode: 'Barcode',
