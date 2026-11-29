@@ -18,6 +18,11 @@ class Income extends Model
         'transaction_type',
     ];
 
+    protected $casts = [
+        'income_date' => 'date',
+        'amount' => 'decimal:2',
+    ];
+
     // Relationship: Income belongs to Sale
     public function sale()
     {

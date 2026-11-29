@@ -363,16 +363,26 @@ class SaleController extends Controller
                 }
             }
 
-            // Create a single income record for the actual sale amount (not payment amount)
-            // This ensures accurate income reporting when payments exceed sale amount
-            Income::create([
-                'sale_id' => $sale->id,
-                'source' => 'Sale - ' . $sale->invoice_no,
-                'amount' => $sale->net_amount, // Actual sale amount after discount
-                'income_date' => $request->sale_date,
-                'payment_type' => $request->payments[0]['payment_type'] ?? 0, // Primary payment method
-                'transaction_type' => 'sale',
-            ]);
+            // Record only cash/card payments as income. Credit amounts remain as balances.
+            foreach ($request->payments as $payment) {
+                if ((int) $payment['payment_type'] === 2) {
+                    continue;
+                }
+
+                $paymentAmount = (float) $payment['amount'];
+                if ($paymentAmount <= 0) {
+                    continue;
+                }
+
+                Income::create([
+                    'sale_id' => $sale->id,
+                    'source' => 'Sale - ' . $sale->invoice_no,
+                    'amount' => $paymentAmount,
+                    'income_date' => $request->sale_date,
+                    'payment_type' => (int) $payment['payment_type'],
+                    'transaction_type' => 'sale',
+                ]);
+            }
 
             // If a quotation was used, update its status to 0
             if ($request->has('quotation_id') && $request->quotation_id) {
@@ -392,6 +402,140 @@ class SaleController extends Controller
             report($e);
             return back()->withErrors(['error' => 'Sale failed. No stock changes were saved.']);
         }
+    }
+
+
+    public function creditBills(Request $request)
+    {
+        $search = trim((string) $request->input('search', ''));
+
+        $customerIds = Sale::query()
+            ->whereNotNull('customer_id')
+            ->where(function ($query) {
+                $query->where('balance', '>', 0)
+                    ->orWhereHas('payments', function ($paymentQuery) {
+                        $paymentQuery->where('transaction_type', 'credit_payment');
+                    });
+            })
+            ->distinct()
+            ->pluck('customer_id');
+
+        $customersQuery = Customer::query()
+            ->whereIn('id', $customerIds);
+
+        if ($search !== '') {
+            $customersQuery->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('phone_number', 'like', "%{$search}%");
+            });
+        }
+
+        $customers = $customersQuery
+            ->orderBy('name')
+            ->get()
+            ->map(function ($customer) {
+                $sales = Sale::where('customer_id', $customer->id)
+                    ->where(function ($query) {
+                        $query->where('balance', '>', 0)
+                            ->orWhereHas('payments', function ($paymentQuery) {
+                                $paymentQuery->where('transaction_type', 'credit_payment');
+                            });
+                    })
+                    ->with(['income', 'payments'])
+                    ->orderByDesc('sale_date')
+                    ->orderByDesc('id')
+                    ->get()
+                    ->map(function ($sale) {
+                        $payments = $sale->payments
+                            ->where('transaction_type', 'credit_payment')
+                            ->map(function ($payment) {
+                                return [
+                                    'id' => $payment->id,
+                                    'amount' => (float) $payment->amount,
+                                    'payment_date' => optional($payment->income_date)->format('Y-m-d'),
+                                ];
+                            })
+                            ->values();
+
+                        return [
+                            'id' => $sale->id,
+                            'invoice_no' => $sale->invoice_no,
+                            'sale_date' => optional($sale->sale_date)->format('Y-m-d'),
+                            'net_amount' => (float) $sale->net_amount,
+                            'paid_amount' => (float) $sale->paid_amount,
+                            'balance' => (float) $sale->balance,
+                            'payments' => $payments,
+                        ];
+                    });
+
+                return [
+                    'id' => $customer->id,
+                    'name' => $customer->name,
+                    'phone_number' => $customer->phone_number,
+                    'outstanding' => round($sales->sum('balance'), 2),
+                    'invoice_count' => $sales->count(),
+                    'invoices' => $sales,
+                ];
+            })
+            ->filter(fn($customer) => $customer['invoice_count'] > 0)
+            ->values();
+
+        $currencySymbol = CompanyInformation::first();
+
+        return Inertia::render('Sales/CreditBills', [
+            'customers' => $customers,
+            'filters' => ['search' => $search],
+            'currencySymbol' => $currencySymbol,
+        ]);
+    }
+
+    public function payCreditBill(Request $request)
+    {
+        $validated = $request->validate([
+            'sale_id' => 'required|integer|exists:sales,id',
+            'amount' => 'required|numeric|gt:0',
+            'payment_date' => 'required|date',
+        ]);
+
+        DB::transaction(function () use ($validated) {
+            $sale = Sale::whereKey($validated['sale_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $balance = (float) $sale->balance;
+            $amount = (float) $validated['amount'];
+
+            if ($balance <= 0) {
+                throw ValidationException::withMessages([
+                    'amount' => 'This invoice has already been paid.',
+                ]);
+            }
+
+            if ($amount > $balance) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Payment amount cannot exceed the invoice balance.',
+                ]);
+            }
+
+            $newPaidAmount = (float) $sale->paid_amount + $amount;
+            $newBalance = max(0, $balance - $amount);
+
+            $sale->update([
+                'paid_amount' => round($newPaidAmount, 2),
+                'balance' => round($newBalance, 2),
+            ]);
+
+            Income::create([
+                'sale_id' => $sale->id,
+                'source' => 'Credit Payment - ' . $sale->invoice_no,
+                'amount' => round($amount, 2),
+                'income_date' => $validated['payment_date'],
+                'payment_type' => 0,
+                'transaction_type' => 'credit_payment',
+            ]);
+        });
+
+        return redirect()->back()->with('success', 'Credit payment recorded successfully.');
     }
 
 
