@@ -320,7 +320,7 @@
                 type="text"
                 v-model="productFilters.search"
                 @input="filterProducts"
-                placeholder="🔍 Search products by name or search code..."
+                placeholder="🔍 Search by name, code, or barcode..."
                 class="flex-1 px-3 py-2 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 border border-gray-200 dark:border-gray-600 rounded-lg placeholder-gray-400 dark:placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-700 transition-all text-sm"
               />
               <button
@@ -1698,6 +1698,7 @@ const barcodeField = ref(null);
 const showBarcodeProductModal = ref(false);
 const barcodeMatchedProducts = ref([]);
 const scannedBarcode = ref("");
+const barcodeSearchSource = ref("scanner");
 const productSearchField = ref(null);
 const cashPaymentButton = ref(null);
 const paymentAmountField = ref(null);
@@ -2049,24 +2050,35 @@ const selectPriceType = (type) => {
 
 // Add product by barcode
 const addByBarcode = () => {
-  if (!barcodeInput.value.trim()) return;
-
   const barcode = barcodeInput.value.trim();
+  if (!barcode) return;
+
+  barcodeInput.value = "";
+  searchBarcode(barcode, "scanner");
+};
+
+const searchBarcode = (barcode, source) => {
   const matches = props.products.filter((product) => String(product.barcode || "").trim() === barcode);
 
   if (matches.length === 1) {
     addBarcodeProductToCart(matches[0]);
-    barcodeInput.value = "";
-    barcodeField.value?.focus();
+    if (source === "browse") {
+      productFilters.value.search = "";
+      filterProducts();
+    }
+    focusBarcodeSearch(source);
   } else if (matches.length > 1) {
     scannedBarcode.value = barcode;
     barcodeMatchedProducts.value = matches;
+    barcodeSearchSource.value = source;
     showBarcodeProductModal.value = true;
-    barcodeInput.value = "";
-  } else {
+    if (source === "browse") {
+      productFilters.value.search = "";
+      filterProducts();
+    }
+  } else if (source === "scanner") {
     alert("Product not found with barcode: " + barcode);
-    barcodeInput.value = "";
-    barcodeField.value?.focus();
+    focusBarcodeSearch(source);
   }
 };
 
@@ -2106,7 +2118,16 @@ const closeBarcodeProductModal = () => {
   showBarcodeProductModal.value = false;
   barcodeMatchedProducts.value = [];
   scannedBarcode.value = "";
-  barcodeField.value?.focus();
+  focusBarcodeSearch(barcodeSearchSource.value);
+  barcodeSearchSource.value = "scanner";
+};
+
+const focusBarcodeSearch = (source) => {
+  if (source === "browse") {
+    productSearchField.value?.focus();
+  } else {
+    barcodeField.value?.focus();
+  }
 };
 
 // Add product to cart
@@ -2474,7 +2495,8 @@ const filterProducts = () => {
     const searchTerm = productFilters.value.search.toLowerCase().trim();
     filtered = filtered.filter((p) =>
       p.name.toLowerCase().includes(searchTerm) ||
-      (p.product_search_code && p.product_search_code.toLowerCase().includes(searchTerm))
+      (p.product_search_code && p.product_search_code.toLowerCase().includes(searchTerm)) ||
+      String(p.barcode || "").toLowerCase().includes(searchTerm)
     );
   }
 
@@ -3350,13 +3372,27 @@ const handleKeyDown = (event) => {
       return false;
     }
 
-    // Enter should add the highlighted card, while a barcode value still takes
-    // priority and is handled by the barcode input's own @keyup.enter handler.
+    // Exact barcode matches take priority over adding the highlighted product card.
     const activeElement = document.activeElement;
     const isInputField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement?.tagName);
     const isBarcodeField = activeElement === barcodeField.value;
     const isEmptyBarcodeField = isBarcodeField && !barcodeInput.value.trim();
     const isProductSearchField = activeElement === productSearchField.value;
+
+    if (isProductSearchField) {
+      const searchTerm = productFilters.value.search.trim();
+      const hasBarcodeMatch = props.products.some(
+        (product) => String(product.barcode || "").trim() === searchTerm
+      );
+
+      if (searchTerm && hasBarcodeMatch) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        searchBarcode(searchTerm, "browse");
+        return false;
+      }
+    }
 
     if (
       selectedProductIndex.value !== -1 &&
