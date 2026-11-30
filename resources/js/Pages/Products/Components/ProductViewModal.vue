@@ -95,16 +95,16 @@
           </h3>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div class="rounded-lg border border-gray-200 p-3">
+              <p class="text-xs text-gray-600">Retail Price</p>
+              <p class="text-base font-bold text-amber-600">{{ formatPrice(product?.retail_price) }}</p>
+            </div>
+            <div class="rounded-lg border border-gray-200 p-3">
               <p class="text-xs text-gray-600">Purchase Price</p>
               <p class="text-base font-bold text-green-600">{{ formatPrice(product?.purchase_price) }}</p>
             </div>
             <div class="rounded-lg border border-gray-200 p-3">
               <p class="text-xs text-gray-600">Wholesale Price</p>
               <p class="text-base font-bold text-blue-600">{{ formatPrice(product?.wholesale_price) }}</p>
-            </div>
-            <div class="rounded-lg border border-gray-200 p-3">
-              <p class="text-xs text-gray-600">Retail Price</p>
-              <p class="text-base font-bold text-amber-600">{{ formatPrice(product?.retail_price) }}</p>
             </div>
             <div class="rounded-lg border border-gray-200 p-3">
               <p class="text-xs text-gray-600">Discount</p>
@@ -269,6 +269,12 @@
           </h3>
           <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             <div class="p-3 bg-white rounded-lg border border-gray-200">
+              <p class="text-xs text-gray-600">Retail Price</p>
+              <p class="text-base font-bold text-amber-600">
+                {{ formatPrice(product?.retail_price) }}
+              </p>
+            </div>
+            <div class="p-3 bg-white rounded-lg border border-gray-200">
               <p class="text-xs text-gray-600">
                 Purchase Price
                 <span
@@ -292,12 +298,6 @@
               <p class="text-xs text-gray-600">Wholesale Price</p>
               <p class="text-base font-bold text-blue-600">
                 {{ formatPrice(product?.wholesale_price) }}
-              </p>
-            </div>
-            <div class="p-3 bg-white rounded-lg border border-gray-200">
-              <p class="text-xs text-gray-600">Retail Price</p>
-              <p class="text-base font-bold text-amber-600">
-                {{ formatPrice(product?.retail_price) }}
               </p>
             </div>
             <div class="p-3 bg-white rounded-lg border border-gray-200">
