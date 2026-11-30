@@ -68,6 +68,19 @@
           </h3>
 
           <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+            <!-- Retail Price -->
+            <div class="min-w-0">
+              <label :class="labelClass">{{ $t('products.retail_price_label') }}</label>
+              <input
+                v-model="form.retail_price"
+                type="number"
+                step="0.01"
+                :class="inputClass"
+                placeholder="0.00"
+              />
+              <p v-if="form.errors.retail_price" :class="errorClass">{{ form.errors.retail_price }}</p>
+            </div>
+
             <!-- Purchase Price -->
             <div class="min-w-0">
               <label :class="labelClass">{{ $t('products.purchase_price_label') }}</label>
@@ -93,19 +106,6 @@
                 placeholder="0.00"
               />
               <p v-if="form.errors.wholesale_price" :class="errorClass">{{ form.errors.wholesale_price }}</p>
-            </div>
-
-            <!-- Retail Price -->
-            <div class="min-w-0">
-              <label :class="labelClass">{{ $t('products.retail_price_label') }}</label>
-              <input
-                v-model="form.retail_price"
-                type="number"
-                step="0.01"
-                :class="inputClass"
-                placeholder="0.00"
-              />
-              <p v-if="form.errors.retail_price" :class="errorClass">{{ form.errors.retail_price }}</p>
             </div>
 
             <!-- Discount -->

@@ -72,6 +72,23 @@
             </h3>
             <div class="p-4 bg-white rounded-xl shadow-sm border border-gray-200">
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <!-- Retail Price -->
+                <div>
+                  <label class="block mb-2 text-sm font-medium text-gray-700"
+                    >Retail Price</label
+                  >
+                  <input
+                    v-model.number="form.retail_price"
+                    type="number"
+                    step="0.01"
+                    class="w-full px-4 py-2 text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="0.00"
+                  />
+                  <span v-if="errors.retail_price" class="text-sm text-red-500">{{
+                    errors.retail_price
+                  }}</span>
+                </div>
+
                 <!-- Purchase Price -->
                 <div>
                   <label class="block mb-2 text-sm font-medium text-gray-700"
@@ -84,7 +101,6 @@
                     step="0.01"
                     class="w-full px-4 py-2 text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     placeholder="0.00"
-
                   />
                 </div>
 
@@ -100,23 +116,6 @@
                     class="w-full px-4 py-2 text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     placeholder="0.00"
                   />
-                </div>
-
-                <!-- Retail Price -->
-                <div>
-                  <label class="block mb-2 text-sm font-medium text-gray-700">
-                    Retail Price
-                  </label>
-                  <input
-                    v-model.number="form.retail_price"
-                    type="number"
-                    step="0.01"
-                    class="w-full px-4 py-2 text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="0.00"
-                  />
-                  <span v-if="errors.retail_price" class="text-sm text-red-500">{{
-                    errors.retail_price
-                  }}</span>
                 </div>
 
                 <!-- Discount -->

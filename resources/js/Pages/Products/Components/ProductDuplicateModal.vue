@@ -103,6 +103,18 @@
             Pricing Information ({{ page.props.currency || "" }})
           </h3>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <!-- Retail Price -->
+            <div>
+              <label class="block mb-2 text-sm font-medium text-gray-700">Retail Price</label>
+              <input
+                v-model="form.retail_price"
+                type="number"
+                step="0.01"
+                class="w-full px-4 py-2 text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                placeholder="0.00"
+              />
+            </div>
+
             <!-- Purchase Price -->
             <div>
               <label class="block mb-2 text-sm font-medium text-gray-700"
@@ -119,25 +131,9 @@
 
             <!-- Wholesale Price -->
             <div>
-              <label class="block mb-2 text-sm font-medium text-gray-700"
-                >Wholesale Price</label
-              >
+              <label class="block mb-2 text-sm font-medium text-gray-700">Wholesale Price</label>
               <input
                 v-model="form.wholesale_price"
-                type="number"
-                step="0.01"
-                class="w-full px-4 py-2 text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                placeholder="0.00"
-              />
-            </div>
-
-            <!-- Retail Price -->
-            <div>
-              <label class="block mb-2 text-sm font-medium text-gray-700">
-                Retail Price
-              </label>
-              <input
-                v-model="form.retail_price"
                 type="number"
                 step="0.01"
                 class="w-full px-4 py-2 text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
