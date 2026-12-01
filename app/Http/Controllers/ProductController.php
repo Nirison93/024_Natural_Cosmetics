@@ -365,7 +365,7 @@ class ProductController extends Controller
 
         DB::transaction(function () use ($product, $validated, $openingQuantity, $openingExpiryDate, $openingBatchNumber) {
             $product->update($validated);
-            $this->saveOpeningBatch($product, $openingQuantity, $openingExpiryDate, false, $openingBatchNumber);
+            $this->saveOpeningBatch($product, $openingQuantity, $openingExpiryDate, true, $openingBatchNumber);
         });
 
         return redirect()->route('products.index')
@@ -587,7 +587,7 @@ class ProductController extends Controller
         Product $product,
         float $quantity,
         ?string $expiryDate,
-        bool $initializeShopQuantity,
+        bool $updateShopQuantity,
         string $batchNumber = 'OPENING'
     ): void {
         $batch = $product->batches()->firstOrNew(['batch_number' => $batchNumber]);
@@ -611,7 +611,7 @@ class ProductController extends Controller
             if ($quantity > 0 || $batch->exists) {
                 app(BatchInventoryService::class)->syncSellableQuantity($product);
             }
-        } elseif ($initializeShopQuantity && $quantity > 0) {
+        } elseif ($updateShopQuantity) {
             $product->shop_quantity = $quantity;
             $product->save();
         }

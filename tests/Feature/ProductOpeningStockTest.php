@@ -161,20 +161,21 @@ class ProductOpeningStockTest extends TestCase
     {
         $product = Product::create([
             'name' => 'Existing product',
+            'shop_quantity' => 95,
             'status' => 1,
         ]);
         ProductAvailableQuantity::create([
             'product_id' => $product->id,
             'batch_number' => 'OPENING',
             'expiry_date' => '2027-01-01',
-            'available_sales_quantity' => 1,
-            'received_sales_quantity' => 1,
+            'available_sales_quantity' => 95,
+            'received_sales_quantity' => 95,
             'quarantined_quantity' => 0,
         ]);
 
         app(ProductController::class)->update($this->productRequest([
             'name' => 'Updated product',
-            'quantity' => 8.25,
+            'quantity' => 100,
             'expire_date' => '2028-06-30',
         ]), $product);
 
@@ -182,9 +183,9 @@ class ProductOpeningStockTest extends TestCase
         $batch = ProductAvailableQuantity::where('product_id', $product->id)->firstOrFail();
 
         $this->assertSame('Updated product', $product->name);
-        $this->assertSame('8.25', $product->quantity);
+        $this->assertEquals(100, $product->quantity);
         $this->assertSame('2028-06-30', $product->expire_date);
-        $this->assertSame('8.25', $batch->available_sales_quantity);
+        $this->assertSame('100.00', $batch->available_sales_quantity);
         $this->assertSame('2028-06-30', $batch->expiry_date->format('Y-m-d'));
     }
 
