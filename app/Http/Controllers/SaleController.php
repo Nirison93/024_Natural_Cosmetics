@@ -245,6 +245,36 @@ class SaleController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            $requestedQuantities = collect($request->items)
+                ->groupBy('product_id')
+                ->map(fn ($items) => (float) $items->sum('quantity'));
+
+            foreach ($requestedQuantities as $productId => $requestedQuantity) {
+                $product = $lockedProducts->get((int) $productId);
+
+                if (!$product) {
+                    throw ValidationException::withMessages([
+                        'items' => 'A selected product could not be found.',
+                    ]);
+                }
+
+                if ($product->batch_tracking_enabled) {
+                    $available = $batchInventory->sellableQuantity($product);
+                    if ($requestedQuantity > $available + 0.00001) {
+                        throw ValidationException::withMessages([
+                            'items' => "Insufficient unexpired batch stock for {$product->name}. Available: " . number_format($available, 2),
+                        ]);
+                    }
+                } else {
+                    $available = (float) $product->shop_quantity;
+                    if ($requestedQuantity > $available + 0.00001) {
+                        throw ValidationException::withMessages([
+                            'items' => "Insufficient stock for {$product->name}. Available: " . number_format($available, 2),
+                        ]);
+                    }
+                }
+            }
+
             // Calculate totals
             $totalAmount = collect($request->items)->sum(function ($item) {
                 return $item['price'] * $item['quantity'];
@@ -353,13 +383,24 @@ class SaleController extends Controller
                         $request->invoice_no
                     );
                 } else {
-                    $product->decrement('shop_quantity', $item['quantity']);
-                    ProductMovement::recordMovement(
-                        $item['product_id'],
-                        ProductMovement::TYPE_SALE,
-                        -$item['quantity'],
-                        $request->invoice_no
-                    );
+                    $quantity = (float) $item['quantity'];
+                    $quantityBefore = (float) $product->shop_quantity;
+                    $quantityAfter = round($quantityBefore - $quantity, 2);
+
+                    $product->shop_quantity = $quantityAfter;
+                    $product->save();
+
+                    ProductMovement::create([
+                        'product_id' => $product->id,
+                        'movement_type' => ProductMovement::TYPE_SALE,
+                        'quantity' => -$quantity,
+                        'reference' => $request->invoice_no,
+                        'user_id' => Auth::id(),
+                        'source_type' => SalesProduct::class,
+                        'source_id' => $salesProduct->id,
+                        'quantity_before' => $quantityBefore,
+                        'quantity_after' => $quantityAfter,
+                    ]);
                 }
             }
 

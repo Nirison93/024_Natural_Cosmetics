@@ -17,6 +17,8 @@ use App\Models\SalesProduct;
 use App\Models\SalesReturnProduct;
 use App\Models\CashDrawer;
 use App\Models\User;
+use App\Models\Brand;
+use App\Models\Category;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -486,17 +488,13 @@ class ReportController extends Controller
      *
      * @return \Illuminate\Http\Response CSV stream download
      */
-    public function exportProductStockExcel()
+    public function exportProductStockExcel(Request $request)
     {
-        $productsStock = Product::with(['salesUnit:id,symbol,name'])
-            ->orderBy('name')
+        $filters = $this->validatedStockReportFilters($request);
+        $productsStock = $this->stockReportQuery($filters)
+            ->orderBy('products.name')
             ->get()
-            ->map(function($p) {
-                return [
-                    'name' => $p->name,
-                    'shop_qty_display' => $p->shop_quantity . ' ' . ($p->salesUnit->symbol ?? $p->salesUnit->name ?? ''),
-                ];
-            });
+            ->map(fn ($product) => $this->formatStockReportProduct($product));
 
         $filename = 'product-stock-report-' . date('Y-m-d') . '.csv';
         $headers = [
@@ -504,7 +502,24 @@ class ReportController extends Controller
             'Content-Disposition' => "attachment; filename=\"$filename\"",
         ];
 
-        $columns = ['Product Name','Shop Qty'];
+        $columns = [
+            'Product Name',
+            'SKU',
+            'Category',
+            'Brand',
+            'Available Stock Qty',
+            'Purchase Price (LKR)',
+            'Retail Price (LKR)',
+            'Wholesale Price (LKR)',
+            'Discount',
+            'Total Product Cost (LKR)',
+            'Expected Retail Value (LKR)',
+            'Total Sold Qty',
+            'Item Sales Revenue (LKR)',
+            'COGS (LKR)',
+            'Profit (LKR)',
+            'Stock Status',
+        ];
 
         $callback = function() use ($productsStock, $columns) {
             $file = fopen('php://output', 'w');
@@ -512,7 +527,21 @@ class ReportController extends Controller
             foreach ($productsStock as $p) {
                 fputcsv($file, [
                     $p['name'],
-                    $p['shop_qty_display'],
+                    $p['sku'],
+                    $p['category_name'],
+                    $p['brand_name'],
+                    $p['shop_quantity'],
+                    number_format($p['purchase_price'], 2, '.', ''),
+                    number_format($p['retail_price'], 2, '.', ''),
+                    number_format($p['wholesale_price'], 2, '.', ''),
+                    $p['discount_display'],
+                    number_format($p['total_product_cost'], 2, '.', ''),
+                    number_format($p['total_expected_retail_value'], 2, '.', ''),
+                    $p['total_sold_quantity'],
+                    number_format($p['total_item_sales_revenue'], 2, '.', ''),
+                    number_format($p['total_cogs'], 2, '.', ''),
+                    number_format($p['total_profit'], 2, '.', ''),
+                    $p['stock_status'],
                 ]);
             }
             fclose($file);
@@ -1592,40 +1621,170 @@ class ReportController extends Controller
      *
      * @return \Inertia\Response
      */
-    public function stockReport()
+    public function stockReport(Request $request)
     {
-        $productsStock = Product::with(['salesUnit'])
-            ->select(
-                'id',
-                'name',
-                'shop_quantity',
-                'sales_unit_id'
-            )
-            ->orderBy('name')
-            ->paginate(10)
+        $filters = $this->validatedStockReportFilters($request);
+        $query = $this->stockReportQuery($filters);
+        $productsStock = (clone $query)
+            ->orderBy('products.name')
+            ->paginate(15)
             ->withQueryString();
+        $productsStock->getCollection()->transform(
+            fn ($product) => $this->formatStockReportProduct($product)
+        );
 
-        // Transform the paginated collection
-        $productsStock->getCollection()->transform(function ($item) {
-            $shopUnit = $item->salesUnit ? $item->salesUnit->name : '';
-
-            return [
-                'id' => $item->id,
-                'name' => $item->name,
-                'shop_quantity' => $item->shop_quantity,
-                'shop_qty_display' => $item->shop_quantity . ' ' . $shopUnit,
-                'sales_unit' => $item->salesUnit,
-            ];
-        });
-
-        $currencySymbol = CompanyInformation::first();
-        $currency = "LKR";
+        $summary = $this->stockReportQuery($filters, true)->first();
+        $totalSales = (float) $summary->total_item_sales;
+        $totalProfit = (float) $summary->total_net_profit;
 
         return Inertia::render('Reports/StockReport', [
             'productsStock' => $productsStock,
-            'currencySymbol' => $currencySymbol,
-            'currency' => $currency,
+            'totals' => [
+                'stock_quantity' => (float) $summary->stock_quantity,
+                'stock_valuation' => (float) $summary->stock_valuation,
+                'expected_retail_value' => (float) $summary->expected_retail_value,
+                'total_sold_quantity' => (float) $summary->total_sold_quantity,
+                'total_item_sales' => $totalSales,
+                'total_cogs' => (float) $summary->total_cogs,
+                'total_net_profit' => $totalProfit,
+                'profit_margin' => $totalSales > 0 ? ($totalProfit / $totalSales) * 100 : 0,
+            ],
+            'categories' => Category::query()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn ($category) => ['id' => $category->id, 'name' => $category->name])
+                ->values(),
+            'brands' => Brand::query()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn ($brand) => ['id' => $brand->id, 'name' => $brand->name])
+                ->values(),
+            'filters' => $filters,
+            'currency' => 'LKR',
         ]);
+    }
+
+    private function validatedStockReportFilters(Request $request): array
+    {
+        return $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
+            'stock_status' => ['nullable', 'in:in_stock,low_stock,out_of_stock'],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+    }
+
+    private function stockReportQuery(array $filters, bool $summary = false)
+    {
+        // Sales has no completion-status column; posted invoice lines exclude lines marked as returns.
+        $sales = DB::table('sales_products as stock_sales_items')
+            ->join('sales as stock_sales', 'stock_sales.id', '=', 'stock_sales_items.sale_id')
+            ->where('stock_sales_items.is_return', false)
+            ->when($filters['start_date'] ?? null, function ($query, $startDate) {
+                $query->where('stock_sales.sale_date', '>=', $startDate);
+            })
+            ->when($filters['end_date'] ?? null, function ($query, $endDate) {
+                $query->where('stock_sales.sale_date', '<=', $endDate);
+            })
+            ->select('stock_sales_items.product_id')
+            ->selectRaw('SUM(stock_sales_items.quantity) AS total_sold_quantity')
+            ->selectRaw('SUM(stock_sales_items.net_amount) AS total_item_sales_revenue')
+            ->groupBy('stock_sales_items.product_id');
+
+        $query = Product::query()
+            ->leftJoinSub($sales, 'stock_sales_summary', function ($join) {
+                $join->on('stock_sales_summary.product_id', '=', 'products.id');
+            })
+            ->leftJoin('categories as stock_categories', 'stock_categories.id', '=', 'products.category_id')
+            ->leftJoin('brands as stock_brands', 'stock_brands.id', '=', 'products.brand_id')
+            ->leftJoin('discounts as stock_discounts', 'stock_discounts.id', '=', 'products.discount_id')
+            ->when($filters['category_id'] ?? null, function ($builder, $categoryId) {
+                $builder->where('products.category_id', $categoryId);
+            })
+            ->when($filters['brand_id'] ?? null, function ($builder, $brandId) {
+                $builder->where('products.brand_id', $brandId);
+            })
+            ->when($filters['search'] ?? null, function ($builder, $search) {
+                $builder->where(function ($searchQuery) use ($search) {
+                    $searchQuery->where('products.name', 'like', '%' . $search . '%')
+                        ->orWhere('products.barcode', 'like', '%' . $search . '%')
+                        ->orWhere('products.product_search_code', 'like', '%' . $search . '%');
+                });
+            })
+            ->when(($filters['stock_status'] ?? null) === 'in_stock', function ($builder) {
+                $builder->whereColumn('products.shop_quantity', '>', 'products.shop_low_stock_margin');
+            })
+            ->when(($filters['stock_status'] ?? null) === 'low_stock', function ($builder) {
+                $builder->where('products.shop_quantity', '>', 0)
+                    ->whereColumn('products.shop_quantity', '<=', 'products.shop_low_stock_margin');
+            })
+            ->when(($filters['stock_status'] ?? null) === 'out_of_stock', function ($builder) {
+                $builder->where('products.shop_quantity', '<=', 0);
+            });
+
+        if ($summary) {
+            return $query->selectRaw('COALESCE(SUM(products.shop_quantity), 0) AS stock_quantity')
+                ->selectRaw('COALESCE(SUM(products.shop_quantity * COALESCE(products.purchase_price, 0)), 0) AS stock_valuation')
+                ->selectRaw('COALESCE(SUM(products.shop_quantity * COALESCE(products.retail_price, 0)), 0) AS expected_retail_value')
+                ->selectRaw('COALESCE(SUM(COALESCE(stock_sales_summary.total_sold_quantity, 0)), 0) AS total_sold_quantity')
+                ->selectRaw('COALESCE(SUM(COALESCE(stock_sales_summary.total_item_sales_revenue, 0)), 0) AS total_item_sales')
+                ->selectRaw('COALESCE(SUM(COALESCE(stock_sales_summary.total_sold_quantity, 0) * COALESCE(products.purchase_price, 0)), 0) AS total_cogs')
+                ->selectRaw('COALESCE(SUM(COALESCE(stock_sales_summary.total_item_sales_revenue, 0) - (COALESCE(stock_sales_summary.total_sold_quantity, 0) * COALESCE(products.purchase_price, 0))), 0) AS total_net_profit');
+        }
+
+        return $query->select('products.*')
+            ->addSelect('stock_categories.name as category_name')
+            ->addSelect('stock_brands.name as brand_name')
+            ->addSelect('stock_discounts.type as discount_type')
+            ->addSelect('stock_discounts.value as discount_value')
+            ->selectRaw('COALESCE(stock_sales_summary.total_sold_quantity, 0) AS total_sold_quantity')
+            ->selectRaw('COALESCE(stock_sales_summary.total_item_sales_revenue, 0) AS total_item_sales_revenue')
+            ->selectRaw('(products.shop_quantity * COALESCE(products.purchase_price, 0)) AS total_product_cost')
+            ->selectRaw('(products.shop_quantity * COALESCE(products.retail_price, 0)) AS total_expected_retail_value')
+            ->selectRaw('(COALESCE(stock_sales_summary.total_sold_quantity, 0) * COALESCE(products.purchase_price, 0)) AS total_cogs')
+            ->selectRaw('(COALESCE(stock_sales_summary.total_item_sales_revenue, 0) - (COALESCE(stock_sales_summary.total_sold_quantity, 0) * COALESCE(products.purchase_price, 0))) AS total_profit');
+    }
+
+    private function formatStockReportProduct($product): array
+    {
+        $discountValue = $product->discount_value;
+        $discountDisplay = $discountValue === null
+            ? 'None'
+            : ((int) $product->discount_type === 0
+                ? number_format((float) $discountValue, 2) . '%'
+                : 'LKR ' . number_format((float) $discountValue, 2));
+        $quantity = (float) $product->shop_quantity;
+        $lowStockMargin = (float) $product->shop_low_stock_margin;
+
+        if ($quantity <= 0) {
+            $stockStatus = 'Out of Stock';
+        } elseif ($quantity <= $lowStockMargin) {
+            $stockStatus = 'Low Stock';
+        } else {
+            $stockStatus = 'In Stock';
+        }
+
+        return [
+            'id' => $product->id,
+            'name' => $product->name,
+            'sku' => $product->product_search_code ?: ($product->barcode ?: '—'),
+            'category_name' => $product->category_name ?: '—',
+            'brand_name' => $product->brand_name ?: '—',
+            'shop_quantity' => $quantity,
+            'purchase_price' => (float) ($product->purchase_price ?? 0),
+            'retail_price' => (float) ($product->retail_price ?? 0),
+            'wholesale_price' => (float) ($product->wholesale_price ?? 0),
+            'discount_display' => $discountDisplay,
+            'total_product_cost' => (float) $product->total_product_cost,
+            'total_expected_retail_value' => (float) $product->total_expected_retail_value,
+            'total_sold_quantity' => (float) $product->total_sold_quantity,
+            'total_item_sales_revenue' => (float) $product->total_item_sales_revenue,
+            'total_cogs' => (float) $product->total_cogs,
+            'total_profit' => (float) $product->total_profit,
+            'stock_status' => $stockStatus,
+        ];
     }
 
     /**

@@ -37,6 +37,7 @@ class BatchInventoryServiceTest extends TestCase
         $this->assertSame('2.00', $later->fresh()->available_sales_quantity);
         $this->assertSame(2, SalesProductBatch::where('sales_product_id', $saleLine->id)->count());
         $this->assertEquals(2, $product->fresh()->shop_quantity);
+        $this->assertEquals(2, $product->fresh()->quantity);
     }
 
     public function test_receipts_merge_the_same_expiry_batch_and_reject_mismatched_expiry(): void

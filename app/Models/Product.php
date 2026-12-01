@@ -198,7 +198,7 @@ class Product extends Model
 
     public function getQuantityAttribute()
     {
-        return $this->openingStockBatch()?->received_sales_quantity ?? '0.00';
+        return $this->shop_quantity ?? '0.00';
     }
 
     public function getExpireDateAttribute()
