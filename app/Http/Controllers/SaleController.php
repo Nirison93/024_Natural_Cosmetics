@@ -488,12 +488,21 @@ class SaleController extends Controller
                     ->get()
                     ->map(function ($sale) {
                         $payments = $sale->payments
-                            ->where('transaction_type', 'credit_payment')
+                            ->filter(function ($payment) {
+                                return $payment->transaction_type === 'credit_payment'
+                                    || (
+                                        $payment->transaction_type === 'sale'
+                                        && (int) $payment->payment_type !== 2
+                                    );
+                            })
                             ->map(function ($payment) {
                                 return [
                                     'id' => $payment->id,
                                     'amount' => (float) $payment->amount,
                                     'payment_date' => optional($payment->income_date)->format('Y-m-d'),
+                                    'method' => $payment->transaction_type === 'credit_payment'
+                                        ? 'Credit payment'
+                                        : ((int) $payment->payment_type === 1 ? 'Card' : 'Cash'),
                                 ];
                             })
                             ->values();
@@ -577,6 +586,119 @@ class SaleController extends Controller
         });
 
         return redirect()->back()->with('success', 'Credit payment recorded successfully.');
+    }
+
+    public function destroy(int $saleId, BatchInventoryService $batchInventory)
+    {
+        DB::transaction(function () use ($saleId, $batchInventory) {
+            $sale = Sale::whereKey($saleId)
+                ->with(['products.batchAllocations'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((float) $sale->balance > 0.00001
+                || !$sale->payments()->where('transaction_type', 'credit_payment')->exists()) {
+                throw ValidationException::withMessages([
+                    'sale' => 'Only fully paid credit bills can be deleted.',
+                ]);
+            }
+
+            if ($sale->returns()->exists()) {
+                throw ValidationException::withMessages([
+                    'sale' => 'This bill cannot be deleted because it has return records.',
+                ]);
+            }
+
+            $productIds = $sale->products->pluck('product_id')->unique()->sort()->values();
+            $products = Product::whereIn('id', $productIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            foreach ($sale->products as $salesProduct) {
+                $product = $products->get($salesProduct->product_id);
+                if (!$product) {
+                    continue;
+                }
+
+                $allocations = $salesProduct->batchAllocations;
+                if ($allocations->isNotEmpty()) {
+                    $allocatedQuantity = (float) $allocations->sum('quantity');
+                    if (abs($allocatedQuantity - (float) $salesProduct->quantity) > 0.00001) {
+                        throw ValidationException::withMessages([
+                            'sale' => 'The bill stock allocation is incomplete and cannot be safely restored.',
+                        ]);
+                    }
+
+                    foreach ($allocations as $allocation) {
+                        $batch = \App\Models\ProductAvailableQuantity::whereKey(
+                            $allocation->product_available_quantity_id
+                        )->lockForUpdate()->first();
+
+                        if (!$batch) {
+                            throw ValidationException::withMessages([
+                                'sale' => 'A stock batch for this bill could not be found.',
+                            ]);
+                        }
+
+                        $before = (float) $batch->available_sales_quantity;
+                        $batch->available_sales_quantity = round(
+                            $before + (float) $allocation->quantity,
+                            2
+                        );
+                        $batch->save();
+
+                        $batchInventory->recordBatchMovement(
+                            $product,
+                            $batch,
+                            ProductMovement::TYPE_STOCK_ADJUSTMENT,
+                            (float) $allocation->quantity,
+                            $sale->invoice_no . '-DELETED',
+                            SalesProduct::class,
+                            $salesProduct->id,
+                            $before,
+                            (float) $batch->available_sales_quantity,
+                            'sale_deleted',
+                            'Stock restored after deleting a fully paid credit bill.'
+                        );
+                    }
+
+                    $batchInventory->syncSellableQuantity($product);
+                    continue;
+                }
+
+                if ($product->batch_tracking_enabled) {
+                    throw ValidationException::withMessages([
+                        'sale' => 'The bill has no batch allocation, so its stock cannot be safely restored.',
+                    ]);
+                }
+
+                $quantity = (float) $salesProduct->quantity;
+                $before = (float) $product->shop_quantity;
+                $product->shop_quantity = round($before + $quantity, 2);
+                $product->save();
+
+                ProductMovement::create([
+                    'product_id' => $product->id,
+                    'movement_type' => ProductMovement::TYPE_STOCK_ADJUSTMENT,
+                    'quantity' => $quantity,
+                    'reference' => $sale->invoice_no . '-DELETED',
+                    'user_id' => Auth::id(),
+                    'source_type' => SalesProduct::class,
+                    'source_id' => $salesProduct->id,
+                    'quantity_before' => $before,
+                    'quantity_after' => (float) $product->shop_quantity,
+                    'reason' => 'sale_deleted',
+                    'notes' => 'Stock restored after deleting a fully paid credit bill.',
+                ]);
+            }
+
+            $sale->payments()->delete();
+            $sale->delete();
+        });
+
+        return redirect()->back()->with('success', 'Paid credit bill deleted successfully.');
     }
 
 

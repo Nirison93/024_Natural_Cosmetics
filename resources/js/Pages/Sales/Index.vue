@@ -474,37 +474,72 @@
                             >
                               {{ item.product_name }}
                             </span>
-                            <span
-                              v-if="item.discount && item.discountApplied"
-                              class="inline-flex max-w-full items-center gap-1 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-green-800"
-                            >
-                              Apply {{ item.discount.value
-                              }}{{
-                                item.discount.type === 0 ? "%" : page.props.currency || ""
-                              }}
-                              Off
+                            <div class="flex max-w-full flex-wrap items-center gap-1">
+                              <div class="flex overflow-hidden rounded border border-gray-300">
+                                <button
+                                  type="button"
+                                  @click="setItemDiscountType(index, 'percentage')"
+                                  :class="item.discountType === 'percentage'
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-white text-gray-700'"
+                                  class="px-1.5 py-1 text-[10px] font-semibold"
+                                  title="Percentage discount"
+                                >
+                                  %
+                                </button>
+                                <button
+                                  type="button"
+                                  @click="setItemDiscountType(index, 'fixed')"
+                                  :class="item.discountType === 'fixed'
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-white text-gray-700'"
+                                  class="px-1.5 py-1 text-[10px] font-semibold"
+                                  title="Fixed discount in LKR"
+                                >
+                                  LKR
+                                </button>
+                              </div>
+                              <input
+                                v-model.number="item.discountValue"
+                                @input="updateItemDiscount(index)"
+                                type="number"
+                                min="0"
+                                :max="item.discountType === 'percentage'
+                                  ? 100
+                                  : (item.discountApplied ? item.originalPrice : item.price)"
+                                step="0.01"
+                                class="h-7 w-16 rounded border border-gray-300 px-1 text-right text-[10px]"
+                                aria-label="Item discount value"
+                                placeholder="Discount"
+                              />
                               <button
+                                v-if="!item.discountApplied"
+                                type="button"
+                                @click="applyItemDiscount(index)"
+                                :disabled="Number(item.discountValue) <= 0"
+                                class="rounded bg-blue-50 px-1.5 py-1 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Apply
+                              </button>
+                              <button
+                                v-else
                                 type="button"
                                 @click="removeItemDiscount(index)"
-                                class="ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full hover:bg-green-200"
-                                title="Remove Discount"
+                                class="rounded bg-green-100 px-1.5 py-1 text-[10px] font-semibold text-green-800 hover:bg-green-200"
+                                title="Remove item discount"
                                 aria-label="Remove item discount"
                               >
-                                ✕
+                                Remove
                               </button>
-                            </span>
-                            <button
-                              type="button"
-                              v-else-if="item.discount && !item.discountApplied"
-                              @click="applyItemDiscount(index)"
-                              class="inline-flex max-w-full items-center rounded bg-blue-50 px-1.5 py-1 text-[10px] font-semibold leading-tight text-blue-700 hover:bg-blue-100"
+                            </div>
+                            <span
+                              v-if="item.discountApplied"
+                              class="text-[10px] font-semibold text-green-700"
                             >
-                              Apply {{ item.discount.value
-                              }}{{
-                                item.discount.type === 0 ? "%" : page.props.currency || ""
-                              }}
-                              Off
-                            </button>
+                              {{ getItemDiscountLabel(item) }} off:
+                              {{ page.props.currency || "Rs." }}
+                              {{ ((item.originalPrice - item.price) * item.quantity).toFixed(2) }}
+                            </span>
                           </div>
                         </td>
                         <td class="px-1 py-2 align-middle">
@@ -1463,7 +1498,17 @@
           </thead>
           <tbody>
             <tr v-for="item in completedItems" :key="item.product_id">
-              <td class="text-left py-1">{{ item.product_name }}</td>
+              <td class="text-left py-1">
+                {{ item.product_name }}
+                <div
+                  v-if="Number(item.product_discount_amount) > 0"
+                  class="text-xs text-green-700"
+                >
+                  {{ getItemDiscountLabel(item) }} off:
+                  - {{ page.props.currency || "Rs." }}
+                  {{ Number(item.product_discount_amount).toFixed(2) }}
+                </div>
+              </td>
 <td class="item-qty">${item.quantity} ${item.sale_unit || 'N/A'}</td>
               <td class="text-right py-1">{{ (item.price||0).toFixed(2) }}</td>
               <td class="text-right py-1">
@@ -2106,6 +2151,9 @@ const addBarcodeProductToCart = (product) => {
           type: product.discount.type,
         }
       : null,
+    discountType: product.discount && Number(product.discount.type) === 0 ? "percentage" : "fixed",
+    discountValue: Number(product.discount?.value) || 0,
+    discountApplied: false,
   });
 };
 
@@ -2157,6 +2205,8 @@ const addToCart = (product) => {
             type: product.discount.type,
           }
         : null,
+      discountType: product.discount && Number(product.discount.type) === 0 ? "percentage" : "fixed",
+      discountValue: Number(product.discount?.value) || 0,
       discountApplied: false,
     });
 
@@ -2183,23 +2233,67 @@ const removeItem = (index) => {
 };
 
 // Apply discount to cart item
+const getItemDiscountLabel = (item) => {
+  const value = Number(item.discountValue) || 0;
+  return item.discountType === "percentage"
+    ? `Discount (${value}%)`
+    : `Discount (LKR ${value.toFixed(2)} each)`;
+};
+
+const getItemDiscountAmount = (item, basePrice) => {
+  const value = Math.max(0, Number(item.discountValue) || 0);
+  return item.discountType === "percentage"
+    ? basePrice * (Math.min(value, 100) / 100)
+    : Math.min(basePrice, value);
+};
+
+const setItemDiscountType = (index, type) => {
+  const item = form.items[index];
+  item.discountType = type;
+  if (item.discountApplied) {
+    item.discountValue = Math.max(
+      0,
+      Number(item.discountValue) || 0
+    );
+    item.discountValue = type === "percentage"
+      ? Math.min(item.discountValue, 100)
+      : Math.min(item.discountValue, Number(item.originalPrice) || 0);
+    item.price = Math.max(
+      0,
+      Number(item.originalPrice) - getItemDiscountAmount(item, Number(item.originalPrice))
+    );
+  }
+};
+
+const updateItemDiscount = (index) => {
+  const item = form.items[index];
+  if (!item.discountApplied) return;
+
+  if (item.discountValue === "" || item.discountValue == null) {
+    item.price = Number(item.originalPrice) || 0;
+    return;
+  }
+
+  const originalPrice = Number(item.originalPrice) || 0;
+  item.discountValue = item.discountType === "percentage"
+    ? Math.min(Math.max(0, Number(item.discountValue) || 0), 100)
+    : Math.min(Math.max(0, Number(item.discountValue) || 0), originalPrice);
+  item.price = Math.max(0, originalPrice - getItemDiscountAmount(item, originalPrice));
+};
+
 const applyItemDiscount = (index) => {
   const item = form.items[index];
-  if (item.discount && !item.discountApplied) {
-    // Store original price
-    item.originalPrice = item.price;
+  if (item.discountApplied) return;
 
-    // Calculate discounted price
-    if (item.discount.type === 0) {
-      // Percentage discount
-      item.price = item.originalPrice - item.originalPrice * (item.discount.value / 100);
-    } else {
-      // Fixed amount discount
-      item.price = Math.max(0, item.originalPrice - item.discount.value);
-    }
-
-    item.discountApplied = true;
-  }
+  item.originalPrice = Number(item.price) || 0;
+  item.discountValue = item.discountType === "percentage"
+    ? Math.min(Math.max(0, Number(item.discountValue) || 0), 100)
+    : Math.min(Math.max(0, Number(item.discountValue) || 0), item.originalPrice);
+  item.price = Math.max(
+    0,
+    item.originalPrice - getItemDiscountAmount(item, item.originalPrice)
+  );
+  item.discountApplied = true;
 };
 
 const removeItemDiscount = (index) => {
@@ -2234,6 +2328,7 @@ const updatePrice = (index, newPrice) => {
   const price = Math.max(0, parseFloat(newPrice) || 0);
   form.items[index].price = price;
   form.items[index].discountApplied = false;
+  form.items[index].originalPrice = null;
 };
 
 // Clear cart
@@ -2625,12 +2720,12 @@ const updateCartPrices = () => {
       const selectedPrice = parseFloat(getCurrentPrice(product)) || 0;
       item.purchase_price = parseFloat(product.purchase_price) || 0;
 
-      if (item.discountApplied && item.discount) {
+      if (item.discountApplied) {
         item.originalPrice = selectedPrice;
-        item.price =
-          item.discount.type === 0
-            ? Math.max(0, selectedPrice - selectedPrice * (item.discount.value / 100))
-            : Math.max(0, selectedPrice - item.discount.value);
+        item.price = Math.max(
+          0,
+          selectedPrice - getItemDiscountAmount(item, selectedPrice)
+        );
       } else {
         item.price = selectedPrice;
       }
@@ -3016,7 +3111,7 @@ const printReceipt = () => {
                             </tr>
                             ${
                               productDiscount > 0
-                                ? `<tr class="item-data-row"><td colspan="4" style="text-align:right;">Product Discount: - ${page.props.currency || "Rs."} ${productDiscount.toFixed(2)}</td></tr>`
+                                ? `<tr class="item-data-row"><td colspan="4" style="text-align:right;">${getItemDiscountLabel(item)} off: - ${page.props.currency || "Rs."} ${productDiscount.toFixed(2)}</td></tr>`
                                 : ""
                             }
                         `;

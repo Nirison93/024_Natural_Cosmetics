@@ -15,14 +15,18 @@ const currency = computed(() => props.currencySymbol?.currency || page.props.cur
 const search = ref(props.filters?.search || "");
 const selectedCustomerId = ref(props.customers?.[0]?.id || null);
 const showPayModal = ref(false);
+const showHistoryModal = ref(false);
 const selectedInvoice = ref(null);
 const paymentAmount = ref("");
 const paymentDate = ref(new Date().toISOString().slice(0, 10));
 const processing = ref(false);
+const deletingInvoiceId = ref(null);
 
 const selectedCustomer = computed(() =>
   props.customers.find((customer) => customer.id === selectedCustomerId.value) || null
 );
+
+const isInvoicePaid = (invoice) => Number(invoice.balance || 0) <= 0.00001;
 
 const searchCustomers = () => {
   router.get(route("sales.credit-bills"), { search: search.value }, {
@@ -36,6 +40,11 @@ const openPayModal = (invoice) => {
   paymentAmount.value = Number(invoice.balance || 0).toFixed(2);
   paymentDate.value = new Date().toISOString().slice(0, 10);
   showPayModal.value = true;
+};
+
+const openHistoryModal = (invoice) => {
+  selectedInvoice.value = invoice;
+  showHistoryModal.value = true;
 };
 
 const submitPayment = () => {
@@ -68,6 +77,20 @@ const submitPayment = () => {
     },
     onFinish: () => {
       processing.value = false;
+    },
+  });
+};
+
+const deleteCompletedInvoice = (invoice) => {
+  if (!confirm(`Delete fully paid invoice ${invoice.invoice_no}? This cannot be undone.`)) {
+    return;
+  }
+
+  deletingInvoiceId.value = invoice.id;
+  router.delete(route("sales.credit-bills.destroy", invoice.id), {
+    preserveScroll: true,
+    onFinish: () => {
+      deletingInvoiceId.value = null;
     },
   });
 };
@@ -182,27 +205,45 @@ const formatMoney = (value) => Number(value || 0).toFixed(2);
                   <td class="px-4 py-3 text-right font-bold text-red-600">{{ currency }} {{ formatMoney(invoice.balance) }}</td>
                   <td class="px-4 py-3 text-center">
                     <span
-                      :class="invoice.balance <= 0
+                      :class="isInvoicePaid(invoice)
                         ? 'bg-green-100 text-green-700'
                         : (invoice.paid_amount > 0
                           ? 'bg-amber-100 text-amber-700'
                           : 'bg-red-100 text-red-700')"
                       class="inline-block rounded-full px-2.5 py-1 text-xs font-bold"
                     >
-                      {{ invoice.balance <= 0
+                      {{ isInvoicePaid(invoice)
                         ? "Paid"
                         : (invoice.paid_amount > 0 ? "Partial" : "Unpaid") }}
                     </span>
                   </td>
                   <td class="px-4 py-3 text-right">
-                    <button
-                      v-if="invoice.balance > 0"
-                      type="button"
-                      @click="openPayModal(invoice)"
-                      class="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700"
-                    >
-                      Pay
-                    </button>
+                    <div class="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        @click="openHistoryModal(invoice)"
+                        class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        View
+                      </button>
+                      <button
+                        v-if="!isInvoicePaid(invoice)"
+                        type="button"
+                        @click="openPayModal(invoice)"
+                        class="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700"
+                      >
+                        Pay
+                      </button>
+                      <button
+                        v-else
+                        type="button"
+                        :disabled="deletingInvoiceId === invoice.id"
+                        @click="deleteCompletedInvoice(invoice)"
+                        class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {{ deletingInvoiceId === invoice.id ? "Deleting..." : "Delete" }}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -266,6 +307,64 @@ const formatMoney = (value) => Number(value || 0).toFixed(2);
             class="px-5 py-2 rounded-lg bg-green-600 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50"
           >
             {{ processing ? "Processing..." : "Record Payment" }}
+          </button>
+        </div>
+      </div>
+    </Modal>
+
+    <Modal :show="showHistoryModal" @close="showHistoryModal = false" max-width="lg">
+      <div v-if="selectedInvoice" class="bg-white p-6">
+        <div class="mb-5">
+          <h2 class="text-xl font-bold text-gray-900">Payment History</h2>
+          <p class="text-sm text-gray-500">
+            {{ selectedInvoice.invoice_no }} · {{ selectedCustomer?.name }}
+          </p>
+        </div>
+
+        <div class="mb-4 grid grid-cols-2 gap-3">
+          <div class="rounded-lg bg-gray-50 p-3">
+            <p class="text-xs text-gray-500">Bill Amount</p>
+            <p class="font-bold text-gray-900">{{ currency }} {{ formatMoney(selectedInvoice.net_amount) }}</p>
+          </div>
+          <div class="rounded-lg bg-green-50 p-3">
+            <p class="text-xs text-gray-500">Paid</p>
+            <p class="font-bold text-green-700">{{ currency }} {{ formatMoney(selectedInvoice.paid_amount) }}</p>
+          </div>
+        </div>
+
+        <div class="max-h-72 overflow-y-auto rounded-lg border border-gray-200">
+          <table class="w-full text-sm">
+            <thead class="sticky top-0 bg-gray-100">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold text-gray-700">Date</th>
+                <th class="px-4 py-3 text-left font-semibold text-gray-700">Payment Type</th>
+                <th class="px-4 py-3 text-right font-semibold text-gray-700">Amount</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <tr v-for="payment in selectedInvoice.payments" :key="payment.id">
+                <td class="px-4 py-3 text-gray-600">{{ payment.payment_date || "—" }}</td>
+                <td class="px-4 py-3 text-gray-600">{{ payment.method }}</td>
+                <td class="px-4 py-3 text-right font-semibold text-green-700">
+                  {{ currency }} {{ formatMoney(payment.amount) }}
+                </td>
+              </tr>
+              <tr v-if="!selectedInvoice.payments?.length">
+                <td colspan="3" class="px-4 py-8 text-center text-gray-500">
+                  No payments have been recorded for this invoice.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt-5 flex justify-end">
+          <button
+            type="button"
+            @click="showHistoryModal = false"
+            class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Close
           </button>
         </div>
       </div>
