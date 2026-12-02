@@ -1070,6 +1070,13 @@
                       {{ parseFloat(product.wholesale_price||0).toFixed(2) }}</span
                     >
                   </div>
+                  <div class="flex justify-between">
+                    <span>Cost Price:</span>
+                    <span class="font-semibold text-gray-700"
+                      >({{ page.props.currency || "Rs." }})
+                      {{ parseFloat(product.purchase_price || 0).toFixed(2) }}</span
+                    >
+                  </div>
                   <div class="flex justify-between mt-2 pt-2 border-t border-gray-100">
                     <span>Stock:</span>
                     <span
