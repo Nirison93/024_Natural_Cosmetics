@@ -815,7 +815,7 @@
                   class="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold py-3 px-3 rounded-xl transition-all duration-150 text-sm shadow-md hover:shadow-lg active:scale-[0.98]"
                 >
                   <span v-if="form.processing">⏳ Processing...</span>
-                  <span v-else>✅ Complete Salesd (F9)</span>
+                  <span v-else>✅ Complete Sales (F9)</span>
                 </button>
               </div>
 

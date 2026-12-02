@@ -324,33 +324,32 @@
             </h3>
             <div class="p-4 bg-white rounded-xl shadow-sm border border-gray-200">
               <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <!-- Return Product Checkbox -->
-                  <!-- <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
                   <input
                     v-model="form.return_product"
                     type="checkbox"
                     id="return-product-edit"
                     class="w-4 h-4 text-blue-600 bg-white border-gray-300 rounded focus:ring-blue-500"
                   />
-                    <span class="text-sm font-medium text-gray-700">Allow Returns</span>
-                  </label> -->
-                  <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                    <input
-                      v-model="form.batch_tracking_enabled"
-                      type="checkbox"
-                      class="w-4 h-4 text-green-700 border-gray-300 rounded focus:ring-green-600"
-                    />
-                    <span class="text-sm font-medium text-gray-700">Enable batch tracking</span>
-                  </label>
-                  <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                    <input
-                      v-model="form.expiry_date_required"
-                      type="checkbox"
-                      :disabled="!form.batch_tracking_enabled"
-                      class="w-4 h-4 text-green-700 border-gray-300 rounded focus:ring-green-600 disabled:opacity-50"
-                    />
-                    <span class="text-sm font-medium text-gray-700">Expiry date required</span>
-                  </label>
+                  <span class="text-sm font-medium text-gray-700">Allow Returns</span>
+                </label>
+                <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                  <input
+                    v-model="form.batch_tracking_enabled"
+                    type="checkbox"
+                    class="w-4 h-4 text-green-700 border-gray-300 rounded focus:ring-green-600"
+                  />
+                  <span class="text-sm font-medium text-gray-700">Enable batch tracking</span>
+                </label>
+                <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                  <input
+                    v-model="form.expiry_date_required"
+                    type="checkbox"
+                    :disabled="!form.batch_tracking_enabled"
+                    class="w-4 h-4 text-green-700 border-gray-300 rounded focus:ring-green-600 disabled:opacity-50"
+                  />
+                  <span class="text-sm font-medium text-gray-700">Expiry date required</span>
+                </label>
                 <!-- Current Image Display (Hidden) -->
                 <!-- <div
                   v-if="product?.image"
