@@ -35,6 +35,9 @@
             <button @click="applyFilter" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
               Apply
             </button>
+            <button @click="exportPdf" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">
+              📄 Download PDF
+            </button>
           </div>
         </div>
 
@@ -233,6 +236,14 @@ const applyFilter = () => {
   }, {
     preserveState: true,
     preserveScroll: true,
+  });
+};
+
+const exportPdf = () => {
+  window.location.href = route('reports.export.sales.pdf', {
+    start_date: startDate.value,
+    end_date: endDate.value,
+    price_type: priceTypeFilter.value,
   });
 };
 

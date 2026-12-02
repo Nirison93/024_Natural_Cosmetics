@@ -347,6 +347,7 @@ Route::middleware(['auth', 'role:0,1,2'])->group(function () {
     Route::prefix('reports')->name('reports.')->group(function () {
         // Sales Report - Sales by type with income
         Route::get('/sales', [ReportController::class, 'salesReport'])->name('sales');
+        Route::get('/export/sales/pdf', [ReportController::class, 'exportSalesReportPdf'])->name('export.sales.pdf');
         Route::get('/export/pdf', [ReportController::class, 'exportPdf'])->name('export.pdf');
         Route::get('/export/excel', [ReportController::class, 'exportExcel'])->name('export.excel');
     });

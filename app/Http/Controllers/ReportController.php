@@ -1263,6 +1263,95 @@ class ReportController extends Controller
     }
 
     /**
+     * Export the filtered sales report, including every matching invoice.
+     */
+    public function exportSalesReportPdf(Request $request)
+    {
+        $startDate = $request->input('start_date', Carbon::now()->startOfMonth()->format('Y-m-d'));
+        $endDate = $request->input('end_date', Carbon::now()->format('Y-m-d'));
+        $validated = $request->validate([
+            'price_type' => 'nullable|in:all,purchase,wholesale,retail',
+        ]);
+        $priceTypeFilter = $validated['price_type'] ?? 'all';
+        $currency = CompanyInformation::first()?->currency ?? 'Rs.';
+
+        $applyPriceTypeFilter = function ($query) use ($priceTypeFilter) {
+            if ($priceTypeFilter === 'purchase') {
+                return $query->where('sales.price_type', 'purchase');
+            }
+
+            if ($priceTypeFilter === 'wholesale') {
+                return $query->where(function ($query) {
+                    $query->where('sales.price_type', 'wholesale')
+                        ->orWhere(function ($query) {
+                            $query->whereNull('sales.price_type')->where('sales.type', 2);
+                        });
+                });
+            }
+
+            if ($priceTypeFilter === 'retail') {
+                return $query->where(function ($query) {
+                    $query->where('sales.price_type', 'retail')
+                        ->orWhere(function ($query) {
+                            $query->whereNull('sales.price_type')->where('sales.type', 1);
+                        });
+                });
+            }
+
+            return $query;
+        };
+
+        $sales = $applyPriceTypeFilter(Sale::with([
+                'customer:id,name',
+                'products:id,sale_id,product_id,quantity,net_amount,is_return',
+                'products.product:id,purchase_price',
+            ]))
+            ->whereBetween('sale_date', [$startDate, $endDate])
+            ->orderByDesc('sale_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function ($sale) {
+                $activeProducts = $sale->products->where('is_return', false);
+                $itemsSold = (float) $activeProducts->sum('quantity');
+                $cost = (float) $activeProducts->sum(function ($item) {
+                    return (float) $item->quantity * (float) ($item->product->purchase_price ?? 0);
+                });
+                $revenue = (float) $activeProducts->sum('net_amount');
+
+                return [
+                    'invoice_no' => $sale->invoice_no,
+                    'sale_date' => optional($sale->sale_date)->format('Y-m-d'),
+                    'customer' => $sale->customer?->name ?: 'Walk-in Customer',
+                    'price_type' => ucfirst($sale->price_type ?: ($sale->type == 2 ? 'wholesale' : 'retail')) . ' Price',
+                    'items_sold_value' => $itemsSold,
+                    'items_sold' => number_format($itemsSold, 2),
+                    'subtotal' => number_format((float) $sale->total_amount, 2),
+                    'discount' => number_format((float) $sale->discount, 2),
+                    'sales_value' => $revenue,
+                    'sales' => number_format($revenue, 2),
+                    'cost_value' => $cost,
+                    'cost' => number_format($cost, 2),
+                    'profit' => number_format($revenue - $cost, 2),
+                    'payment_status' => (float) $sale->balance > 0 ? 'Credit' : 'Paid',
+                ];
+            });
+
+        $pdf = Pdf::loadView('reports.Components.sales-report-pdf', [
+            'sales' => $sales,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'priceTypeFilter' => $priceTypeFilter,
+            'currency' => $currency,
+            'salesTotal' => number_format($sales->sum('sales_value'), 2),
+            'itemsSoldTotal' => number_format($sales->sum('items_sold_value'), 2),
+            'costTotal' => number_format($sales->sum('cost_value'), 2),
+            'profitTotal' => number_format($sales->sum('sales_value') - $sales->sum('cost_value'), 2),
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->download('sales-report-' . $startDate . '-to-' . $endDate . '.pdf');
+    }
+
+    /**
      * Display product-wise sales report
      *
      * Analyzes sales performance at product level with metrics:
