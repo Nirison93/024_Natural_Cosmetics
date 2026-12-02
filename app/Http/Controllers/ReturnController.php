@@ -646,6 +646,10 @@ class ReturnController extends Controller
      */
     private function getAvailableSalesProducts(Request $request)
     {
+        $search = trim((string) $request->input('sales_search', ''));
+        $isInvoiceLookup = $search !== ''
+            && Sale::where('invoice_no', $search)->exists();
+
         $query = SalesProduct::with([
             'sale' => function($query) {
                 $query->select('id', 'invoice_no', 'sale_date', 'customer_id');
@@ -657,19 +661,23 @@ class ReturnController extends Controller
                 $query->select('id', 'name', 'barcode', 'return_product');
             }
         ])
-        ->whereHas('product', function($query) {
-            $query->where('return_product', true);
-        })
         ->where('is_return', false)
-        ->where('quantity', '>', 0)
-        ->whereHas('sale', function($query) {
-            // Only sales from last 30 days by default
-            $query->where('sale_date', '>=', now()->subDays(30));
-        });
+        ->where('quantity', '>', 0);
+
+        if (!$isInvoiceLookup) {
+            $query->whereHas('product', function($query) {
+                $query->where('return_product', true);
+            });
+        }
+
+        if (!$request->filled('sales_search')) {
+            $query->whereHas('sale', function ($query) {
+                $query->where('sale_date', '>=', now()->subDays(30));
+            });
+        }
 
         // Filter by search if provided
         if ($request->has('sales_search') && $request->sales_search) {
-            $search = $request->sales_search;
             $query->where(function($q) use ($search) {
                 $q->whereHas('sale', function($query) use ($search) {
                     $query->where('invoice_no', 'like', "%{$search}%");

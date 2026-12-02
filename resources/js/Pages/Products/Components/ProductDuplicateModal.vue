@@ -497,8 +497,7 @@
         <div class="mb-6 bg-white rounded-xl p-4 border border-gray-200">
           <h3 class="mb-4 text-lg font-semibold text-blue-600">Additional Options</h3>
           <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <!-- Return Product Checkbox -->
-            <!-- <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+            <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
               <input
                 v-model="form.return_product"
                 type="checkbox"
@@ -506,7 +505,7 @@
                 class="w-4 h-4 text-blue-600 bg-white border-gray-300 rounded focus:ring-blue-500"
               />
               <span class="text-sm font-medium text-gray-700">Allow Returns</span>
-            </label> -->
+            </label>
             <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
               <input
                 v-model="form.batch_tracking_enabled"

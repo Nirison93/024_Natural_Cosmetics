@@ -404,6 +404,7 @@ Route::middleware(['auth', 'role:0,1,2,3'])->group(function () {
     // Return Routes (Admin & Manager Only)
     Route::prefix('return')->name('return.')->group(function () {
         Route::get('/', [ReturnController::class, 'index'])->name('index');
+        Route::get('/{return}/export/bill/pdf', [ReturnController::class, 'exportBillPdf'])->name('export.bill.pdf');
         Route::get('/{return}', [ReturnController::class, 'show'])->name('show');
         Route::post('/', [ReturnController::class, 'store'])->name('store');
         Route::post('/from-sales', [ReturnController::class, 'createFromSales'])->name('create-from-sales');
