@@ -1014,11 +1014,13 @@ class ReportController extends Controller
      */
     public function salesReport(Request $request)
     {
-        $startDate = $request->input('start_date', Carbon::now()->startOfMonth()->format('Y-m-d'));
-        $endDate = $request->input('end_date', Carbon::now()->format('Y-m-d'));
         $validated = $request->validate([
+            'start_date' => 'nullable|date_format:Y-m-d',
+            'end_date' => 'nullable|date_format:Y-m-d',
             'price_type' => 'nullable|in:all,purchase,wholesale,retail',
         ]);
+        $startDate = $validated['start_date'] ?? Carbon::now()->startOfMonth()->format('Y-m-d');
+        $endDate = $validated['end_date'] ?? Carbon::now()->format('Y-m-d');
         $priceTypeFilter = $validated['price_type'] ?? 'all';
         $currencySymbol = CompanyInformation::first();
 
@@ -1168,6 +1170,46 @@ class ReportController extends Controller
             return (float) $item->quantity * (float) ($item->product->purchase_price ?? 0);
         });
 
+        $itemWiseSales = $applyPriceTypeFilter(DB::table('sales_products')
+            ->join('sales', 'sales_products.sale_id', '=', 'sales.id')
+            ->join('products', 'sales_products.product_id', '=', 'products.id')
+            ->where('sales_products.is_return', false)
+            ->whereBetween('sales.sale_date', [$startDate, $endDate])
+            ->selectRaw("products.id as product_id, COALESCE(NULLIF(products.product_search_code, ''), products.barcode, '') as product_code, products.name as product_name")
+            ->selectRaw('SUM(sales_products.quantity) as sold_qty')
+            ->selectRaw('SUM(sales_products.quantity * sales_products.price) as total_sales')
+            ->selectRaw('SUM(sales_products.quantity * COALESCE(products.purchase_price, 0)) as total_cost'))
+            ->groupBy('products.id', 'products.product_search_code', 'products.barcode', 'products.name')
+            ->orderBy('products.name')
+            ->get()
+            ->map(function ($item) {
+                $totalSales = (float) $item->total_sales;
+                $totalCost = (float) $item->total_cost;
+                $profit = $totalSales - $totalCost;
+
+                return [
+                    'product_id' => $item->product_id,
+                    'product_code' => $item->product_code,
+                    'product_name' => $item->product_name,
+                    'sold_qty' => (float) $item->sold_qty,
+                    'total_sales' => round($totalSales, 2),
+                    'total_cost' => round($totalCost, 2),
+                    'profit' => round($profit, 2),
+                    'profit_margin' => $totalSales != 0.0 ? round(($profit / $totalSales) * 100, 2) : 0,
+                ];
+            })
+            ->values();
+
+        $itemWiseTotals = [
+            'sold_qty' => (float) $itemWiseSales->sum('sold_qty'),
+            'total_sales' => round((float) $itemWiseSales->sum('total_sales'), 2),
+            'total_cost' => round((float) $itemWiseSales->sum('total_cost'), 2),
+            'profit' => round((float) $itemWiseSales->sum('profit'), 2),
+        ];
+        $itemWiseTotals['profit_margin'] = $itemWiseTotals['total_sales'] != 0.0
+            ? round(($itemWiseTotals['profit'] / $itemWiseTotals['total_sales']) * 100, 2)
+            : 0;
+
         // Product Sales Report
         $productSalesReport = Product::select('id', 'name', 'barcode')
             ->with([
@@ -1248,6 +1290,8 @@ class ReportController extends Controller
             'incomeSummary' => $incomeSummary,
             'salesSummary' => $salesSummary,
             'productSalesReport' => $productSalesReport,
+            'itemWiseSales' => $itemWiseSales,
+            'itemWiseTotals' => $itemWiseTotals,
             'salesDetails' => $salesDetails,
             'salesTotal' => number_format($salesTotal, 2),
             'itemsSoldTotal' => number_format($itemsSoldTotal, 2),
