@@ -363,9 +363,14 @@
                     </div>
 
                     <div class="flex items-center justify-between gap-1.5">
-                      <span class="text-blue-700 dark:text-blue-300 font-bold text-base">
-                        {{ page.props.currency || "Rs." }}{{ parseFloat(getCurrentPrice(product) || 0).toFixed(2) }}
-                      </span>
+                      <div class="flex min-w-0 flex-col">
+                        <span class="text-blue-700 dark:text-blue-300 font-bold text-xs">
+                          {{ page.props.currency || "Rs." }}{{ parseFloat(getCurrentPrice(product) || 0).toFixed(2) }}
+                        </span>
+                        <span class="text-[10px] text-gray-500 dark:text-gray-400">
+                          Purchase Price: {{ page.props.currency || "Rs." }}{{ parseFloat(product.purchase_price || 0).toFixed(2) }}
+                        </span>
+                      </div>
                       <span
                         v-if="isLowStock(product)"
                         class="flex-shrink-0 bg-amber-100 text-amber-700 text-[10px] font-semibold px-1.5 py-0.5 rounded-full"

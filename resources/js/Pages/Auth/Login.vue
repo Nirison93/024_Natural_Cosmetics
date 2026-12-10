@@ -38,6 +38,7 @@ const submit = () => {
     <Head :title="$t('auth.sign_in')" />
 
     <div class="login-root">
+      <div class="snowfall" aria-hidden="true" />
       <main class="login-shell">
         <aside class="brand-panel">
           <img
@@ -47,6 +48,13 @@ const submit = () => {
             fetchpriority="high"
           />
           <div class="brand-panel-overlay" />
+          <div class="holiday-decor" aria-hidden="true">
+            <span class="holiday-symbol holiday-snowflake">❄</span>
+            <span class="holiday-symbol holiday-sparkle">✦</span>
+            <span class="holiday-symbol holiday-tree">🎄</span>
+            <span class="holiday-symbol holiday-gift">🎁</span>
+            <span class="holiday-symbol holiday-bell">🔔</span>
+          </div>
           <div class="brand-panel-content">
             <div class="brand-badge">
               <span />
@@ -970,5 +978,192 @@ const submit = () => {
     height: 140px;
   flex: 0 0 auto;
   object-fit: contain;
+}
+
+.login-root {
+  background:
+    radial-gradient(ellipse at 12% 8%, rgba(34, 104, 71, 0.42), transparent 42%),
+    radial-gradient(ellipse at 90% 92%, rgba(150, 32, 54, 0.22), transparent 38%),
+    #10251c;
+}
+
+.snowfall {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.snowfall::before,
+.snowfall::after {
+  position: absolute;
+  inset: -100% 0 0;
+  content: "";
+  background-repeat: repeat;
+  animation: snowfall 18s linear infinite;
+}
+
+.snowfall::before {
+  opacity: 0.55;
+  background-image:
+    radial-gradient(2px 2px at 30px 40px, rgba(255, 255, 255, 0.9) 98%, transparent),
+    radial-gradient(2px 2px at 110px 130px, rgba(255, 255, 255, 0.75) 98%, transparent),
+    radial-gradient(1.5px 1.5px at 170px 80px, rgba(255, 255, 255, 0.8) 98%, transparent);
+  background-size: 210px 190px;
+}
+
+.snowfall::after {
+  opacity: 0.35;
+  background-image:
+    radial-gradient(3px 3px at 70px 100px, rgba(255, 255, 255, 0.8) 98%, transparent),
+    radial-gradient(2px 2px at 190px 30px, rgba(255, 255, 255, 0.7) 98%, transparent);
+  background-size: 280px 250px;
+  animation-duration: 27s;
+}
+
+@keyframes snowfall {
+  to { background-position: 0 570px; }
+}
+
+.login-shell {
+  position: relative;
+  z-index: 1;
+  border-color: rgba(235, 213, 160, 0.32);
+  box-shadow: 0 30px 90px -38px rgba(0, 0, 0, 0.68), 0 0 38px rgba(237, 199, 115, 0.08);
+}
+
+.brand-panel-overlay {
+  background:
+    linear-gradient(180deg, rgba(10, 35, 25, 0.08) 8%, rgba(10, 35, 25, 0.86) 100%),
+    linear-gradient(90deg, rgba(10, 35, 25, 0.36), transparent 78%);
+}
+
+.brand-panel-content { z-index: 2; }
+
+.holiday-decor {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.holiday-symbol {
+  position: absolute;
+  display: block;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.3));
+  animation: holiday-float 5s ease-in-out infinite;
+}
+
+.holiday-snowflake {
+  top: 24%;
+  right: 12%;
+  color: #fff;
+  font-size: 30px;
+  animation: holiday-spin 12s linear infinite;
+}
+
+.holiday-sparkle {
+  top: 40%;
+  right: 30%;
+  color: #f0d892;
+  font-size: 22px;
+  animation: holiday-twinkle 2.4s ease-in-out infinite;
+}
+
+.holiday-tree {
+  top: 54%;
+  right: 9%;
+  font-size: 38px;
+  animation-delay: -1s;
+}
+
+.holiday-gift {
+  right: 29%;
+  bottom: 17%;
+  font-size: 30px;
+  animation-delay: -2.2s;
+}
+
+.holiday-bell {
+  top: 19%;
+  right: 34%;
+  font-size: 24px;
+  transform-origin: top center;
+  animation: holiday-swing 3.5s ease-in-out infinite;
+}
+
+@keyframes holiday-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes holiday-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes holiday-twinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes holiday-swing {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+
+.brand-badge {
+  border-color: rgba(239, 211, 149, 0.4);
+  background: rgba(18, 54, 37, 0.58);
+}
+
+.brand-badge span {
+  background: #e8c879;
+  box-shadow: 0 0 13px rgba(232, 200, 121, 0.88);
+}
+
+.brand-eyebrow { color: #ead18f; }
+.brand-title span { color: #f0d892; }
+.brand-description { color: rgba(255, 255, 255, 0.86); }
+.brand-panel-footer span { background: #e8c879; }
+
+.center-wrap {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(181, 39, 58, 0.08), transparent 42%),
+    #fffdf7;
+}
+
+.field-input:focus {
+  border-color: #3d7650;
+  box-shadow: 0 0 0 4px rgba(61, 118, 80, 0.14);
+}
+
+.field-wrap:focus-within .field-icon { stroke: #3d7650; }
+.language-active { color: #a32135; }
+
+.submit-btn {
+  background: linear-gradient(105deg, #a52238, #761b2c);
+  box-shadow: 0 7px 18px rgba(128, 27, 46, 0.2);
+}
+
+.submit-btn:hover:not(:disabled) {
+  box-shadow: 0 10px 24px rgba(128, 27, 46, 0.3);
+}
+
+.submit-btn:focus-visible {
+  outline-color: rgba(165, 34, 56, 0.3);
+}
+
+@media (max-width: 760px) {
+  .brand-panel-overlay {
+    background: linear-gradient(90deg, rgba(10, 35, 25, 0.76), rgba(10, 35, 25, 0.34));
+  }
+
+  .holiday-snowflake { top: 18%; right: 10%; font-size: 22px; }
+  .holiday-sparkle { top: 55%; right: 8%; font-size: 16px; }
+  .holiday-tree { top: 18%; right: 27%; font-size: 24px; }
+  .holiday-gift,
+  .holiday-bell { display: none; }
 }
 </style>

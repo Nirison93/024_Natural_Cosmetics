@@ -76,6 +76,104 @@
           </div>
         </div>
 
+        <div class="mb-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <div class="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h2 class="text-lg font-semibold text-gray-900">Item-wise Sales, Cost, and Profit</h2>
+              <p class="mt-1 text-sm text-gray-500">Non-returned sale items for the selected filters</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input
+                v-model="itemSearch"
+                type="search"
+                placeholder="Search item code or name"
+                aria-label="Search item code or name"
+                class="min-w-[220px] rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              />
+              <button
+                @click="exportItemWiseCsv"
+                class="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+              >
+                Export CSV
+              </button>
+              <button
+                @click="printReport"
+                class="rounded-lg bg-gray-700 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800"
+              >
+                Print
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[900px]">
+              <thead class="bg-gray-50">
+                <tr class="text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  <th class="px-5 py-3">
+                    <button @click="sortItemWiseSales('product_code')" class="hover:text-blue-700" aria-label="Sort by item code">
+                      Item Code {{ sortIndicator('product_code') }}
+                    </button>
+                  </th>
+                  <th class="px-5 py-3">
+                    <button @click="sortItemWiseSales('product_name')" class="hover:text-blue-700" aria-label="Sort by item name">
+                      Item Name {{ sortIndicator('product_name') }}
+                    </button>
+                  </th>
+                  <th class="px-5 py-3 text-right">
+                    <button @click="sortItemWiseSales('sold_qty')" class="hover:text-blue-700" aria-label="Sort by quantity">
+                      Sold Qty {{ sortIndicator('sold_qty') }}
+                    </button>
+                  </th>
+                  <th class="px-5 py-3 text-right">
+                    <button @click="sortItemWiseSales('total_sales')" class="hover:text-blue-700" aria-label="Sort by sales">
+                      Total Sales {{ sortIndicator('total_sales') }}
+                    </button>
+                  </th>
+                  <th class="px-5 py-3 text-right">
+                    <button @click="sortItemWiseSales('total_cost')" class="hover:text-blue-700" aria-label="Sort by cost">
+                      Total Cost {{ sortIndicator('total_cost') }}
+                    </button>
+                  </th>
+                  <th class="px-5 py-3 text-right">
+                    <button @click="sortItemWiseSales('profit')" class="hover:text-blue-700" aria-label="Sort by profit">
+                      Profit {{ sortIndicator('profit') }}
+                    </button>
+                  </th>
+                  <th class="px-5 py-3 text-right">
+                    <button @click="sortItemWiseSales('profit_margin')" class="hover:text-blue-700" aria-label="Sort by profit margin">
+                      Profit Margin {{ sortIndicator('profit_margin') }}
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <tr v-for="item in visibleItemWiseSales" :key="item.product_id" class="text-sm text-gray-700 hover:bg-blue-50/40">
+                  <td class="px-5 py-3">{{ item.product_code || '-' }}</td>
+                  <td class="px-5 py-3 font-medium">{{ item.product_name }}</td>
+                  <td class="px-5 py-3 text-right">{{ formatQuantity(item.sold_qty) }}</td>
+                  <td class="px-5 py-3 text-right">{{ currency }} {{ formatAmount(item.total_sales) }}</td>
+                  <td class="px-5 py-3 text-right">{{ currency }} {{ formatAmount(item.total_cost) }}</td>
+                  <td class="px-5 py-3 text-right font-semibold text-emerald-700">{{ currency }} {{ formatAmount(item.profit) }}</td>
+                  <td class="px-5 py-3 text-right">{{ formatAmount(item.profit_margin) }}%</td>
+                </tr>
+              </tbody>
+              <tfoot class="border-t-2 border-gray-200 bg-gray-50">
+                <tr class="text-sm font-bold text-gray-900">
+                  <td class="px-5 py-3" colspan="2">Totals</td>
+                  <td class="px-5 py-3 text-right">{{ formatQuantity(itemWiseTotals.sold_qty) }}</td>
+                  <td class="px-5 py-3 text-right">{{ currency }} {{ formatAmount(itemWiseTotals.total_sales) }}</td>
+                  <td class="px-5 py-3 text-right">{{ currency }} {{ formatAmount(itemWiseTotals.total_cost) }}</td>
+                  <td class="px-5 py-3 text-right text-emerald-700">{{ currency }} {{ formatAmount(itemWiseTotals.profit) }}</td>
+                  <td class="px-5 py-3 text-right">{{ formatAmount(itemWiseTotals.profit_margin) }}%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div v-if="visibleItemWiseSales.length === 0" class="py-8 text-center text-sm text-gray-500">
+            No item sales found for this date range.
+          </div>
+        </div>
+
         <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
             <h2 class="text-lg font-semibold text-gray-900">Invoices</h2>
@@ -152,7 +250,7 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useDashboardNavigation } from '@/composables/useDashboardNavigation';
 
 const props = defineProps({
@@ -161,6 +259,14 @@ const props = defineProps({
   itemsSoldTotal: String,
   costTotal: String,
   profitTotal: String,
+  itemWiseSales: {
+    type: Array,
+    default: () => [],
+  },
+  itemWiseTotals: {
+    type: Object,
+    default: () => ({ sold_qty: 0, total_sales: 0, total_cost: 0, profit: 0, profit_margin: 0 }),
+  },
   startDate: String,
   endDate: String,
   priceTypeFilter: {
@@ -176,6 +282,76 @@ const startDate = ref(props.startDate);
 const endDate = ref(props.endDate);
 const priceTypeFilter = ref(props.priceTypeFilter || 'all');
 const activeFilter = ref('custom');
+const itemSearch = ref('');
+const itemSortKey = ref('total_sales');
+const itemSortDirection = ref('desc');
+
+const visibleItemWiseSales = computed(() => {
+  const search = itemSearch.value.trim().toLocaleLowerCase();
+  return props.itemWiseSales
+    .filter((item) => !search
+      || String(item.product_code || '').toLocaleLowerCase().includes(search)
+      || String(item.product_name || '').toLocaleLowerCase().includes(search))
+    .slice()
+    .sort((left, right) => {
+      const leftValue = left[itemSortKey.value];
+      const rightValue = right[itemSortKey.value];
+      const comparison = typeof leftValue === 'number' && typeof rightValue === 'number'
+        ? leftValue - rightValue
+        : String(leftValue || '').localeCompare(String(rightValue || ''));
+      return itemSortDirection.value === 'asc' ? comparison : -comparison;
+    });
+});
+
+const sortItemWiseSales = (key) => {
+  if (itemSortKey.value === key) {
+    itemSortDirection.value = itemSortDirection.value === 'asc' ? 'desc' : 'asc';
+    return;
+  }
+  itemSortKey.value = key;
+  itemSortDirection.value = key === 'product_code' || key === 'product_name' ? 'asc' : 'desc';
+};
+
+const sortIndicator = (key) => {
+  if (itemSortKey.value !== key) return '';
+  return itemSortDirection.value === 'asc' ? '↑' : '↓';
+};
+
+const formatAmount = (value) => Number(value || 0).toLocaleString(undefined, {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const formatQuantity = (value) => Number(value || 0).toLocaleString(undefined, {
+  maximumFractionDigits: 2,
+});
+
+const exportItemWiseCsv = () => {
+  const headers = ['Item Code', 'Item Name', 'Sold Qty', 'Total Sales', 'Total Cost', 'Profit', 'Profit Margin (%)'];
+  const escapeCell = (value, text = false) => {
+    let cell = String(value ?? '');
+    if (text && /^[\t\r =+\-@]/.test(cell)) cell = `'${cell}`;
+    return `"${cell.replace(/"/g, '""')}"`;
+  };
+  const rows = visibleItemWiseSales.value.map((item) => [
+    escapeCell(item.product_code || '', true),
+    escapeCell(item.product_name || '', true),
+    escapeCell(item.sold_qty),
+    escapeCell(item.total_sales),
+    escapeCell(item.total_cost),
+    escapeCell(item.profit),
+    escapeCell(item.profit_margin),
+  ]);
+  const csv = [headers.map((header) => escapeCell(header, true)).join(','), ...rows.map((row) => row.join(','))].join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'item-wise-sales-report.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+};
+
+const printReport = () => window.print();
 
 const quickFilters = [
   { key: 'today', label: 'Today' },
