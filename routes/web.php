@@ -19,6 +19,7 @@ use App\Http\Controllers\BatchInventoryController;
 use App\Http\Controllers\BatchExpiryReportController;
 use App\Http\Controllers\GoodReceiveNoteController;
 use App\Http\Controllers\PurchaseExpenseController;
+use App\Http\Controllers\ShopExpenseController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\CashDrawerController;
 use App\Http\Controllers\QuotationController;
@@ -194,6 +195,12 @@ Route::middleware(['auth', 'role:0,3,4'])->group(function () {
     Route::resource('purchase-expenses', PurchaseExpenseController::class, ['only' => ['index', 'store', 'update', 'destroy']]);
     Route::get('/purchase-expenses/supplier-data', [PurchaseExpenseController::class, 'getSupplierData'])->name('purchase-expenses.supplier-data');
 
+});
+
+Route::middleware(['auth', 'role:0,1,2,3'])->group(function () {
+    Route::resource('shop-expenses', ShopExpenseController::class, [
+        'only' => ['index', 'store', 'update', 'destroy'],
+    ]);
 });
 
 

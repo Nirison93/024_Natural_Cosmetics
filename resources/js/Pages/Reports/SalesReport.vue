@@ -59,8 +59,12 @@
 
         <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div class="rounded-xl border border-blue-100 bg-white p-5 shadow-sm">
-            <p class="text-sm font-medium text-gray-500">Total Sales</p>
-            <p class="mt-2 text-2xl font-bold text-blue-700">{{ currency }} {{ salesTotal }}</p>
+            <p class="text-sm font-medium text-gray-500">Total Sales After Expenses</p>
+            <p class="mt-2 text-2xl font-bold text-blue-700">{{ currency }} {{ netSalesAfterExpenses }}</p>
+          </div>
+          <div class="rounded-xl border border-red-100 bg-white p-5 shadow-sm">
+            <p class="text-sm font-medium text-gray-500">Total Expenses</p>
+            <p class="mt-2 text-2xl font-bold text-red-700">{{ currency }} {{ shopExpensesTotal }}</p>
           </div>
           <div class="rounded-xl border border-green-100 bg-white p-5 shadow-sm">
             <p class="text-sm font-medium text-gray-500">Items Sold</p>
@@ -71,8 +75,12 @@
             <p class="mt-2 text-2xl font-bold text-orange-700">{{ currency }} {{ costTotal }}</p>
           </div>
           <div class="rounded-xl border border-emerald-100 bg-white p-5 shadow-sm">
-            <p class="text-sm font-medium text-gray-500">Profit</p>
+            <p class="text-sm font-medium text-gray-500">Gross Profit</p>
             <p class="mt-2 text-2xl font-bold text-emerald-700">{{ currency }} {{ profitTotal }}</p>
+          </div>
+          <div class="rounded-xl border border-purple-100 bg-white p-5 shadow-sm">
+            <p class="text-sm font-medium text-gray-500">Net Profit</p>
+            <p class="mt-2 text-2xl font-bold text-purple-700">{{ currency }} {{ netProfitTotal }}</p>
           </div>
         </div>
 
@@ -255,7 +263,9 @@ import { useDashboardNavigation } from '@/composables/useDashboardNavigation';
 
 const props = defineProps({
   salesDetails: Object,
-  salesTotal: String,
+  shopExpensesTotal: String,
+  netSalesAfterExpenses: String,
+  netProfitTotal: String,
   itemsSoldTotal: String,
   costTotal: String,
   profitTotal: String,

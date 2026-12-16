@@ -16,6 +16,7 @@ use App\Models\Discount;
 use App\Models\Quotation;
 use App\Models\CashDrawer;
 use App\Models\Expense;
+use App\Models\ShopExpense;
 use App\Services\BatchInventoryService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -133,6 +134,10 @@ class SaleController extends Controller
                 ->whereBetween('created_at', [$cashDrawer->opened_at, now()])
                 ->where('payment_type', 0)
                 ->sum('amount');
+            $cashExpenses += (float) ShopExpense::where('added_by', $userId)
+                ->whereBetween('created_at', [$cashDrawer->opened_at, now()])
+                ->where('payment_method', 'Cash')
+                ->sum('amount');
         } else {
             $salesTotal = (float) Sale::where('user_id', $userId)
                 ->whereDate('sale_date', $today)
@@ -141,6 +146,10 @@ class SaleController extends Controller
             $cashExpenses = (float) Expense::where('user_id', $userId)
                 ->whereDate('expense_date', $today)
                 ->where('payment_type', 0)
+                ->sum('amount');
+            $cashExpenses += (float) ShopExpense::where('added_by', $userId)
+                ->whereDate('expense_date', $today)
+                ->where('payment_method', 'Cash')
                 ->sum('amount');
         }
 

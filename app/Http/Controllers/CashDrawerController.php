@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CashDrawer;
 use App\Models\Expense;
 use App\Models\Sale;
+use App\Models\ShopExpense;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -107,6 +108,10 @@ class CashDrawerController extends Controller
         $cashExpenses = (float) Expense::where('user_id', $userId)
             ->whereBetween('created_at', [$sessionStart, $sessionEnd])
             ->where('payment_type', 0)
+            ->sum('amount');
+        $cashExpenses += (float) ShopExpense::where('added_by', $userId)
+            ->whereBetween('created_at', [$sessionStart, $sessionEnd])
+            ->where('payment_method', 'Cash')
             ->sum('amount');
 
         return [
