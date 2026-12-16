@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CashDrawer;
 use App\Models\Expense;
 use App\Models\Sale;
+use App\Models\ShopExpense;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,11 +13,13 @@ use Illuminate\Database\QueryException;
 
 class CashDrawerController extends Controller
 {
+    private const DENOMINATIONS = [20, 50, 100, 500, 1000, 2000, 5000];
+
     public function open(Request $request)
     {
-        $validated = $request->validate([
-            'opening_balance' => 'required|numeric|min:0|max:9999999999999.99',
-        ]);
+        $validated = $request->validate($this->denominationRules('opening_denominations'));
+        $openingDenominations = $validated['opening_denominations'];
+        $openingBalance = $this->calculateBalance($openingDenominations);
 
         $today = Carbon::today()->toDateString();
         $userId = Auth::id();
@@ -36,7 +39,8 @@ class CashDrawerController extends Controller
             CashDrawer::create([
                 'user_id' => $userId,
                 'date' => $today,
-                'opening_balance' => $validated['opening_balance'],
+                'opening_balance' => $openingBalance,
+                'opening_denominations' => $openingDenominations,
                 'opened_at' => now(),
                 'status' => 'open',
             ]);
@@ -59,9 +63,9 @@ class CashDrawerController extends Controller
 
     public function close(Request $request)
     {
-        $validated = $request->validate([
-            'closing_balance' => 'required|numeric|min:0|max:9999999999999.99',
-        ]);
+        $validated = $request->validate($this->denominationRules('closing_denominations'));
+        $closingDenominations = $validated['closing_denominations'];
+        $closingBalance = $this->calculateBalance($closingDenominations);
 
         $userId = Auth::id();
 
@@ -85,14 +89,38 @@ class CashDrawerController extends Controller
         $summary = $this->buildSummary($userId, $drawer);
 
         $drawer->update([
-            'closing_balance' => $validated['closing_balance'],
+            'closing_balance' => $closingBalance,
+            'closing_denominations' => $closingDenominations,
             'closed_at' => now(),
             'status' => 'closed',
         ]);
 
-        $difference = (float) $validated['closing_balance'] - (float) $summary['expected_balance'];
+        $difference = $closingBalance - (float) $summary['expected_balance'];
 
         return redirect()->route('sales.index')->with('success', 'Closing balance saved. Difference: ' . number_format($difference, 2));
+    }
+
+    private function denominationRules(string $field): array
+    {
+        $rules = [
+            $field => 'required|array:' . implode(',', self::DENOMINATIONS),
+        ];
+
+        foreach (self::DENOMINATIONS as $denomination) {
+            $rules["{$field}.{$denomination}"] = 'required|integer|min:0|max:999999999';
+        }
+
+        return $rules;
+    }
+
+    private function calculateBalance(array $denominations): int
+    {
+        return array_reduce(
+            self::DENOMINATIONS,
+            fn (int $total, int $denomination): int =>
+                $total + ($denomination * (int) $denominations[$denomination]),
+            0
+        );
     }
 
     private function buildSummary(int $userId, CashDrawer $drawer): array
@@ -107,6 +135,10 @@ class CashDrawerController extends Controller
         $cashExpenses = (float) Expense::where('user_id', $userId)
             ->whereBetween('created_at', [$sessionStart, $sessionEnd])
             ->where('payment_type', 0)
+            ->sum('amount');
+        $cashExpenses += (float) ShopExpense::where('added_by', $userId)
+            ->whereBetween('created_at', [$sessionStart, $sessionEnd])
+            ->where('payment_method', 'Cash')
             ->sum('amount');
 
         return [

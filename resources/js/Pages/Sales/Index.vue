@@ -6,27 +6,41 @@
       v-if="requiresOpeningBalance"
       class="fixed inset-0 z-[999] flex items-center justify-center bg-black/70 p-4"
     >
-      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+      <div class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
         <h2 class="text-2xl font-bold text-gray-900">Open Cash Drawer</h2>
         <p class="mt-2 text-sm text-gray-600">
-          You must enter today opening balance before creating invoices.
+          Enter the number of each denomination in the drawer before creating invoices.
         </p>
 
-        <div class="mt-4">
-          <label class="mb-2 block text-sm font-medium text-gray-700">
-            Opening Balance ({{ page.props.currency || 'Rs.' }})
+        <div class="mt-4 grid grid-cols-2 gap-3">
+          <label
+            v-for="denomination in denominations"
+            :key="denomination"
+            class="text-sm font-medium text-gray-700"
+          >
+            {{ page.props.currency || 'Rs.' }} {{ denomination }}
+            <input
+              v-model.number="openingForm.opening_denominations[denomination]"
+              type="number"
+              min="0"
+              step="1"
+              :aria-label="`Opening count for ${denomination}`"
+              class="mt-1 w-full rounded-[5px] border border-gray-300 bg-white px-3 py-2 text-gray-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+            />
+            <span
+              v-if="openingForm.errors[`opening_denominations.${denomination}`]"
+              class="mt-1 block text-xs text-red-500"
+            >
+              {{ openingForm.errors[`opening_denominations.${denomination}`] }}
+            </span>
           </label>
-          <input
-            v-model.number="openingForm.opening_balance"
-            type="number"
-            min="0"
-            step="0.01"
-            class="w-full rounded-[5px] border border-gray-300 bg-white px-4 py-2.5 text-gray-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-            autofocus
-          />
-          <p v-if="openingForm.errors.opening_balance" class="mt-1 text-sm text-red-500">
-            {{ openingForm.errors.opening_balance }}
-          </p>
+        </div>
+        <p v-if="openingForm.errors.opening_denominations" class="mt-2 text-sm text-red-500">
+          {{ openingForm.errors.opening_denominations }}
+        </p>
+        <div class="mt-4 flex justify-between rounded-lg bg-gray-50 p-3 font-semibold text-gray-800">
+          <span>Opening Balance</span>
+          <span>{{ page.props.currency || 'Rs.' }} {{ openingTotal.toFixed(2) }}</span>
         </div>
 
         <button
@@ -1410,8 +1424,8 @@
       </div>
     </Modal>
 
-    <Modal :show="showClosingModal" @close="() => (showClosingModal = false)" max-width="md">
-      <div class="bg-white p-8">
+    <Modal :show="showClosingModal" @close="() => (showClosingModal = false)" max-width="2xl">
+      <div class="max-h-[90vh] overflow-y-auto bg-white p-8">
         <h2 class="text-2xl font-bold text-gray-800">Close Cash Drawer</h2>
         <p class="mt-1 text-sm text-gray-500">
           Expected balance is calculated as opening + sales - cash expenses.
@@ -1438,20 +1452,36 @@
           </div>
         </div>
 
-        <div class="mt-4">
-          <label class="mb-2 block text-sm font-medium text-gray-700">
-            Closing Balance ({{ page.props.currency || 'Rs.' }})
+        <p class="mb-2 mt-4 text-sm font-medium text-gray-700">Count the cash in the drawer</p>
+        <div class="grid grid-cols-2 gap-3">
+          <label
+            v-for="denomination in denominations"
+            :key="denomination"
+            class="text-sm font-medium text-gray-700"
+          >
+            {{ page.props.currency || 'Rs.' }} {{ denomination }}
+            <input
+              v-model.number="closingForm.closing_denominations[denomination]"
+              type="number"
+              min="0"
+              step="1"
+              :aria-label="`Closing count for ${denomination}`"
+              class="mt-1 w-full rounded-[5px] border border-gray-300 bg-white px-3 py-2 text-gray-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+            />
+            <span
+              v-if="closingForm.errors[`closing_denominations.${denomination}`]"
+              class="mt-1 block text-xs text-red-500"
+            >
+              {{ closingForm.errors[`closing_denominations.${denomination}`] }}
+            </span>
           </label>
-          <input
-            v-model.number="closingForm.closing_balance"
-            type="number"
-            min="0"
-            step="0.01"
-            class="w-full rounded-[5px] border border-gray-300 bg-white px-4 py-2.5 text-gray-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-          />
-          <p v-if="closingForm.errors.closing_balance" class="mt-1 text-sm text-red-500">
-            {{ closingForm.errors.closing_balance }}
-          </p>
+        </div>
+        <p v-if="closingForm.errors.closing_denominations" class="mt-2 text-sm text-red-500">
+          {{ closingForm.errors.closing_denominations }}
+        </p>
+        <div class="mt-4 flex justify-between rounded-lg bg-gray-50 p-3 font-semibold text-gray-800">
+          <span>Closing Balance</span>
+          <span>{{ page.props.currency || 'Rs.' }} {{ closingTotal.toFixed(2) }}</span>
         </div>
 
         <div class="mt-6 flex gap-3">
@@ -1782,13 +1812,33 @@ const completedNetAmount = ref("0.00");
 const completedPaid = ref("0.00");
 const completedBalance = ref("0.00");
 
+const denominations = [20, 50, 100, 500, 1000, 2000, 5000];
+const emptyDenominationCounts = () =>
+  Object.fromEntries(denominations.map((denomination) => [denomination, 0]));
+
 const openingForm = useForm({
-  opening_balance: null,
+  opening_denominations: emptyDenominationCounts(),
 });
 
 const closingForm = useForm({
-  closing_balance: null,
+  closing_denominations: emptyDenominationCounts(),
 });
+
+const openingTotal = computed(() =>
+  denominations.reduce(
+    (total, denomination) =>
+      total + denomination * Number(openingForm.opening_denominations[denomination] || 0),
+    0,
+  ),
+);
+
+const closingTotal = computed(() =>
+  denominations.reduce(
+    (total, denomination) =>
+      total + denomination * Number(closingForm.closing_denominations[denomination] || 0),
+    0,
+  ),
+);
 
 const isCashDrawerOpen = computed(() => {
   return !!(props.cashDrawer && props.cashDrawer.status === "open");
@@ -1799,11 +1849,6 @@ const requiresOpeningBalance = computed(() => {
 });
 
 const submitOpeningBalance = () => {
-  if (openingForm.opening_balance === null || openingForm.opening_balance === "") {
-    openingForm.setError("opening_balance", "Opening balance is required.");
-    return;
-  }
-
   openingForm.post(route("cash-drawer.open"), {
     preserveScroll: true,
     onSuccess: () => {
@@ -1814,11 +1859,6 @@ const submitOpeningBalance = () => {
 };
 
 const submitClosingBalance = () => {
-  if (closingForm.closing_balance === null || closingForm.closing_balance === "") {
-    closingForm.setError("closing_balance", "Closing balance is required.");
-    return;
-  }
-
   closingForm.post(route("cash-drawer.close"), {
     preserveScroll: true,
     onSuccess: () => {

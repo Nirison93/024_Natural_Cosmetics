@@ -7,6 +7,7 @@ use App\Models\Income;
 use App\Models\Sale;
 use App\Models\Product;
 use App\Models\Expense;
+use App\Models\ShopExpense;
 use App\Models\Supplier;
 use App\Models\GoodsReceivedNote;
 use App\Models\GoodsReceivedNoteProduct;
@@ -1169,6 +1170,8 @@ class ReportController extends Controller
         $costTotal = (float) $activeSaleProducts->sum(function ($item) {
             return (float) $item->quantity * (float) ($item->product->purchase_price ?? 0);
         });
+        $shopExpensesTotal = (float) ShopExpense::whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
+        $grossProfitTotal = $salesTotal - $costTotal;
 
         $itemWiseSales = $applyPriceTypeFilter(DB::table('sales_products')
             ->join('sales', 'sales_products.sale_id', '=', 'sales.id')
@@ -1293,10 +1296,12 @@ class ReportController extends Controller
             'itemWiseSales' => $itemWiseSales,
             'itemWiseTotals' => $itemWiseTotals,
             'salesDetails' => $salesDetails,
-            'salesTotal' => number_format($salesTotal, 2),
+            'shopExpensesTotal' => number_format($shopExpensesTotal, 2),
+            'netSalesAfterExpenses' => number_format($salesTotal - $shopExpensesTotal, 2),
             'itemsSoldTotal' => number_format($itemsSoldTotal, 2),
             'costTotal' => number_format($costTotal, 2),
-            'profitTotal' => number_format($salesTotal - $costTotal, 2),
+            'profitTotal' => number_format($grossProfitTotal, 2),
+            'netProfitTotal' => number_format($grossProfitTotal - $shopExpensesTotal, 2),
             'totalIncome' => number_format($totalIncome, 2),
             'totalSalesCount' => $totalSalesCount,
             'startDate' => $startDate,
@@ -1380,16 +1385,22 @@ class ReportController extends Controller
                 ];
             });
 
+        $salesTotal = (float) $sales->sum('sales_value');
+        $costTotal = (float) $sales->sum('cost_value');
+        $shopExpensesTotal = (float) ShopExpense::whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
+
         $pdf = Pdf::loadView('reports.Components.sales-report-pdf', [
             'sales' => $sales,
             'startDate' => $startDate,
             'endDate' => $endDate,
             'priceTypeFilter' => $priceTypeFilter,
             'currency' => $currency,
-            'salesTotal' => number_format($sales->sum('sales_value'), 2),
             'itemsSoldTotal' => number_format($sales->sum('items_sold_value'), 2),
-            'costTotal' => number_format($sales->sum('cost_value'), 2),
-            'profitTotal' => number_format($sales->sum('sales_value') - $sales->sum('cost_value'), 2),
+            'costTotal' => number_format($costTotal, 2),
+            'profitTotal' => number_format($salesTotal - $costTotal, 2),
+            'shopExpensesTotal' => number_format($shopExpensesTotal, 2),
+            'netSalesAfterExpenses' => number_format($salesTotal - $shopExpensesTotal, 2),
+            'netProfitTotal' => number_format($salesTotal - $costTotal - $shopExpensesTotal, 2),
         ])->setPaper('a4', 'landscape');
 
         return $pdf->download('sales-report-' . $startDate . '-to-' . $endDate . '.pdf');

@@ -9,7 +9,7 @@
         .header { margin-bottom: 16px; text-align: center; }
         .meta { color: #6b7280; font-size: 10px; }
         .summary { width: 100%; margin-bottom: 14px; border-collapse: collapse; }
-        .summary td { width: 25%; padding: 8px; border: 1px solid #d1d5db; }
+        .summary td { width: 16.66%; padding: 8px; border: 1px solid #d1d5db; }
         .summary-label { display: block; color: #6b7280; font-size: 8px; }
         .summary-value { display: block; margin-top: 3px; font-size: 12px; font-weight: bold; }
         table.report { width: 100%; border-collapse: collapse; }
@@ -32,10 +32,12 @@
 
     <table class="summary">
         <tr>
-            <td><span class="summary-label">Total Sales</span><span class="summary-value">{{ $currency }} {{ $salesTotal }}</span></td>
+            <td><span class="summary-label">Total Sales After Expenses</span><span class="summary-value">{{ $currency }} {{ $netSalesAfterExpenses }}</span></td>
+            <td><span class="summary-label">Total Expenses</span><span class="summary-value">{{ $currency }} {{ $shopExpensesTotal }}</span></td>
             <td><span class="summary-label">Items Sold</span><span class="summary-value">{{ $itemsSoldTotal }}</span></td>
             <td><span class="summary-label">Cost</span><span class="summary-value">{{ $currency }} {{ $costTotal }}</span></td>
-            <td><span class="summary-label">Profit</span><span class="summary-value">{{ $currency }} {{ $profitTotal }}</span></td>
+            <td><span class="summary-label">Gross Profit</span><span class="summary-value">{{ $currency }} {{ $profitTotal }}</span></td>
+            <td><span class="summary-label">Net Profit</span><span class="summary-value">{{ $currency }} {{ $netProfitTotal }}</span></td>
         </tr>
     </table>
 
