@@ -13,7 +13,9 @@ class CashDrawer extends Model
         'user_id',
         'date',
         'opening_balance',
+        'opening_denominations',
         'closing_balance',
+        'closing_denominations',
         'opened_at',
         'closed_at',
         'status',
@@ -22,7 +24,9 @@ class CashDrawer extends Model
     protected $casts = [
         'date' => 'date',
         'opening_balance' => 'decimal:2',
+        'opening_denominations' => 'array',
         'closing_balance' => 'decimal:2',
+        'closing_denominations' => 'array',
         'opened_at' => 'datetime',
         'closed_at' => 'datetime',
     ];
