@@ -272,14 +272,14 @@
                     <span class="text-gray-700 font-semibold">Cash Payment:</span>
                     <span class="font-semibold text-blue-600">
                       {{ page.props.currency || "" }}
-                      {{ formatCurrency(selectedSale?.payments?.filter(p => p.payment_type === 0).reduce((sum, p) => sum + Number(p.amount), 0)) }}
+                      {{ formatCurrency(getPaymentAmount(selectedSale, 0)) }}
                     </span>
                   </div>
                   <div class="flex justify-between items-center">
                     <span class="text-gray-700 font-semibold">Card Payment:</span>
                     <span class="font-semibold text-blue-600">
                       {{ page.props.currency || "" }}
-                      {{ formatCurrency(selectedSale?.payments?.filter(p => p.payment_type === 1).reduce((sum, p) => sum + Number(p.amount), 0)) }}
+                      {{ formatCurrency(getPaymentAmount(selectedSale, 1)) }}
                     </span>
                   </div>
                   <div class="flex justify-between items-center">
@@ -325,6 +325,7 @@
                 <!-- <th class="px-6 py-3 font-semibold text-gray-800">Products</th> -->
                 <th class="px-6 py-3 font-semibold text-gray-800">Type</th>
                 <th class="px-6 py-3 text-right font-semibold text-gray-800">Total</th>
+                <th class="px-6 py-3 text-right font-semibold text-gray-800">Payments</th>
                 <!-- <th class="px-6 py-3 text-right font-semibold text-gray-800">Discount</th> -->
                 <!-- <th class="px-6 py-3 text-right font-semibold text-gray-800">Net Amount</th> -->
                 <th class="px-6 py-3 text-right font-semibold text-gray-800">Returns</th>
@@ -374,6 +375,17 @@
                 </td>
                 <td class="px-6 py-4 text-right text-gray-800 font-medium">
                   {{ page.props.currency || "" }} {{ formatCurrency(sale.net_amount) }}
+                </td>
+                <td class="px-6 py-4 text-right text-sm">
+                  <div v-if="getPaymentAmount(sale, 0) > 0" class="whitespace-nowrap text-gray-700">
+                    Cash: {{ page.props.currency || "" }} {{ formatCurrency(getPaymentAmount(sale, 0)) }}
+                  </div>
+                  <div v-if="getPaymentAmount(sale, 1) > 0" class="whitespace-nowrap text-gray-700">
+                    Card: {{ page.props.currency || "" }} {{ formatCurrency(getPaymentAmount(sale, 1)) }}
+                  </div>
+                  <span v-if="getPaymentAmount(sale, 0) === 0 && getPaymentAmount(sale, 1) === 0" class="text-gray-400">
+                    -
+                  </span>
                 </td>
                 <!-- <td class="px-6 py-4 text-right text-red-600 font-medium">{{ page.props.currency || '' }} {{ formatCurrency(sale.discount) }}</td> -->
                 <!-- <td class="px-6 py-4 text-right">
@@ -581,6 +593,13 @@ const getPaymentTypeText = (type) => {
   return ["Cash", "Card", "Credit"][type] || "-";
 };
 
+const getPaymentAmount = (sale, paymentType) =>
+  sale?.[paymentType === 0 ? "cash_paid" : "card_paid"] != null
+    ? Number(sale[paymentType === 0 ? "cash_paid" : "card_paid"]) || 0
+    : (sale?.payments || [])
+        .filter((payment) => Number(payment.payment_type) === paymentType)
+        .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+
 const printReceipt = (sale) => {
   const s = sale && sale.value ? sale.value : sale;
   const bill =
@@ -617,6 +636,8 @@ const printReceipt = (sale) => {
     : savedTotal - discount;
   const balance = parseFloat(s?.balance) || 0;
   const paid = (net - balance).toFixed(2);
+  const cashPaid = getPaymentAmount(s, 0);
+  const cardPaid = getPaymentAmount(s, 1);
 
   const receiptContent = `
     <!DOCTYPE html>
@@ -669,7 +690,10 @@ const printReceipt = (sale) => {
           <div class="info-row"><span><strong>Date:</strong></span><span>${saleDate}</span></div>
           <div class="info-row"><span><strong>Customer:</strong></span><span>${customer}</span></div>
           <div class="info-row"><span><strong>Price Type:</strong></span><span>${priceType.charAt(0).toUpperCase() + priceType.slice(1)} Price</span></div>
-          <div class="info-row"><span><strong>Payment:</strong></span><span>-</span></div>
+          <div class="info-row"><span><strong>Payments:</strong></span><span>${[
+            cashPaid > 0 ? `Cash: ${page.props.currency || ""} ${cashPaid.toFixed(2)}` : "",
+            cardPaid > 0 ? `Card: ${page.props.currency || ""} ${cardPaid.toFixed(2)}` : "",
+          ].filter(Boolean).join("<br>") || "-"}</span></div>
         </div>
 
         <table class="items-table">
@@ -719,7 +743,13 @@ const printReceipt = (sale) => {
           <div class="total-row grand"><span>Total</span><span>${
             page.props.currency || ""
           } ${net.toFixed(2)}</span></div>
-          <div class="total-row"><span>Cash</span><span>${
+          <div class="total-row"><span>Cash Payment:</span><span>${
+            page.props.currency || ""
+          } ${cashPaid.toFixed(2)}</span></div>
+          <div class="total-row"><span>Card Payment:</span><span>${
+            page.props.currency || ""
+          } ${cardPaid.toFixed(2)}</span></div>
+          <div class="total-row"><span>Total Paid</span><span>${
             page.props.currency || ""
           } ${paid}</span></div>
           <div class="total-row" style="font-weight:bold"><span>Balance</span><span>${

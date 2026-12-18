@@ -1268,9 +1268,9 @@
           </div>
 
           <div>
-            <div class="grid grid-cols-5 gap-2">
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
               <button
-                v-for="value in [100, 500, 1000, 2000, 5000]"
+                v-for="value in [100, 500, 1000, 2000, 5000, 10000]"
                 :key="value"
                 type="button"
                 tabindex="-1"
@@ -1520,7 +1520,14 @@
         <hr class="my-2 border-black" />
         <div class="mb-2 text-sm">
           <p><strong>Customer:</strong> {{ completedCustomer }}</p>
-          <p><strong>Payment:</strong> {{ getPaymentTypeText(completedPaymentType) }}</p>
+          <p>
+            <strong>Payments:</strong>
+            <span v-for="(payment, index) in completedPayments" :key="index">
+              {{ index > 0 ? ", " : "" }}
+              {{ getPaymentTypeText(payment.payment_type) }}:
+              {{ page.props.currency || "Rs." }}{{ payment.amount }}
+            </span>
+          </p>
           <p v-if="bill.address">{{ bill.address }}</p>
           <p v-if="bill.mobile_1 || bill.mobile_2">
             Tel: {{ [bill.mobile_1, bill.mobile_2].filter(Boolean).join(" / ") }}
@@ -1588,6 +1595,18 @@
             <span>Paid:</span>
             <span>({{ page.props.currency || "Rs." }}) {{ completedPaid }}</span>
           </div>
+          <template v-for="paymentType in [0, 1]" :key="paymentType">
+            <div
+              v-if="getCompletedPaymentAmount(paymentType) > 0"
+              class="flex justify-between"
+            >
+              <span>{{ getPaymentTypeText(paymentType) }} Paid:</span>
+              <span>
+                {{ page.props.currency || "Rs." }}
+                {{ getCompletedPaymentAmount(paymentType).toFixed(2) }}
+              </span>
+            </div>
+          </template>
           <div class="flex justify-between font-bold">
             <span>{{
               parseFloat(completedBalance) > 0 ? "Balance Due:" : "Change:"
@@ -1775,7 +1794,7 @@ const customDiscountValue = ref(0);
 
 const priceType = ref("retail");
 const cartRowHeight = computed(() =>
-  `${Math.min(420, Math.max(190, 130 + form.items.length * 75))}px`
+  `${Math.min(520, Math.max(260, 160 + form.items.length * 90))}px`
 );
 
 const selectedProduct = ref(null);
@@ -1803,6 +1822,7 @@ const completedInvoice = ref("");
 const completedSaleDate = ref("");
 const completedCustomer = ref("");
 const completedPaymentType = ref(0);
+const completedPayments = ref([]);
 const completedPriceType = ref("retail");
 const completedItems = ref([]);
 const completedTotal = ref("0.00");
@@ -2065,7 +2085,7 @@ const totalProductCost = computed(() => {
 });
 
 const netAmount = computed(() => {
-  return totalAmount.value - customDiscountAmount.value;
+  return Math.round((totalAmount.value - customDiscountAmount.value + Number.EPSILON) * 100) / 100;
 });
 
 const expectedProfit = computed(() => {
@@ -2073,13 +2093,14 @@ const expectedProfit = computed(() => {
 });
 
 const totalPaid = computed(() => {
-  return form.payments
-    .filter((payment) => payment.payment_type !== 2)
-    .reduce((sum, payment) => sum + parseFloat(payment.amount), 0);
+  const paidCents = form.payments
+    .filter((payment) => Number(payment.payment_type) !== 2)
+    .reduce((sum, payment) => sum + Math.round((Number(payment.amount) + Number.EPSILON) * 100), 0);
+  return paidCents / 100;
 });
 
 const balance = computed(() => {
-  return netAmount.value - totalPaid.value;
+  return (Math.round(netAmount.value * 100) - Math.round(totalPaid.value * 100)) / 100;
 });
 
 const change = computed(() => {
@@ -2117,6 +2138,13 @@ const getPaymentTypeText = (type) => {
     2: "Credit",
   };
   return types[type] || "Cash";
+};
+
+const getCompletedPaymentAmount = (paymentType) => {
+  const amountCents = completedPayments.value
+    .filter((payment) => Number(payment.payment_type) === paymentType)
+    .reduce((sum, payment) => sum + Math.round(Number(payment.amount) * 100), 0);
+  return amountCents / 100;
 };
 
 // Get the selected product price for the cart
@@ -2393,6 +2421,7 @@ const clearCart = () => {
     customDiscountType.value = 'fixed';
     customDiscountValue.value = 0;
     form.payments = [];
+    completedPayments.value = [];
     form.quotation_id = null; // Reset quotation reference
     barcodeField.value?.focus();
   }
@@ -2452,6 +2481,7 @@ const holdBill = () => {
   customDiscountType.value = 'fixed';
   customDiscountValue.value = 0;
   form.payments = [];
+  completedPayments.value = [];
   form.paid_amount = 0;
   form.quotation_id = null;
 
@@ -2499,26 +2529,28 @@ const addPayment = async () => {
     return;
   }
 
-  const remaining = netAmount.value - totalPaid.value;
+  const amountCents = Math.round((parsedAmount + Number.EPSILON) * 100);
+  const remainingCents = Math.round(netAmount.value * 100) - Math.round(totalPaid.value * 100);
+  const remaining = remainingCents / 100;
   if (selectedPaymentMethod === 2) {
     if (!form.customer_id) {
       alert("Please select a customer before using Credit.");
       return;
     }
-    if (parsedAmount > remaining) {
+    if (amountCents > remainingCents) {
       alert(`Credit amount cannot exceed remaining balance: Rs. ${(remaining||0).toFixed(2)}`);
       return;
     }
   }
   // Allow overpayment only for cash
-  if (paymentMethod.value !== 0 && parsedAmount > remaining) {
+  if (paymentMethod.value !== 0 && amountCents > remainingCents) {
     alert(`Amount cannot exceed remaining balance: Rs. ${(remaining||0).toFixed(2)}`);
     return;
   }
 
   form.payments.push({
     payment_type: selectedPaymentMethod,
-    amount: parsedAmount,
+    amount: amountCents / 100,
   });
 
   await logActivity("create", "sales", {
@@ -2586,17 +2618,7 @@ const finalizePaymentAmount = () => {
     return;
   }
 
-  if (numericValue < 100) {
-    paymentAmount.value = "100";
-    return;
-  }
-
-  if (numericValue > 5000) {
-    paymentAmount.value = "5000";
-    return;
-  }
-
-  paymentAmount.value = String(numericValue);
+  paymentAmount.value = numericValue.toFixed(2);
 };
 
 const addQuickAmount = (value) => {
@@ -2815,6 +2837,10 @@ const submitSale = () => {
     props.customers.find((c) => c.id === form.customer_id)?.name || "";
   completedPaymentType.value =
     form.payments.length > 0 ? form.payments[0].payment_type : 0;
+  completedPayments.value = form.payments.map((payment) => ({
+    payment_type: payment.payment_type,
+    amount: (Math.round(Number(payment.amount) * 100) / 100).toFixed(2),
+  }));
   completedPriceType.value = priceType.value;
   form.price_type = priceType.value;
   form.discount = customDiscountAmount.value;
@@ -2883,10 +2909,15 @@ const submitSale = () => {
     },
     onError: (errors) => {
       console.error("Sale error:", errors);
-      let errorMsg = "Sale failed. Please try again.";
-      if (errors.cash_drawer) errorMsg = errors.cash_drawer[0];
-      else if (errors.invoice_no) errorMsg = errors.invoice_no[0];
-      else if (errors.items) errorMsg = errors.items[0];
+      const firstError = Object.values(errors).flat().find(Boolean);
+      let errorMsg = firstError
+        ? String(firstError)
+        : "Sale failed. Please try again.";
+      if (errors.cash_drawer) errorMsg = String(errors.cash_drawer);
+      else if (errors.invoice_no) errorMsg = String(errors.invoice_no);
+      else if (errors.items) errorMsg = String(errors.items);
+      else if (errors.payments) errorMsg = String(errors.payments);
+      else if (errors.error) errorMsg = String(errors.error);
       alert(errorMsg);
     },
   });
@@ -3127,8 +3158,10 @@ const printReceipt = () => {
                         <span>${getPriceTypeLabel(completedPriceType.value)}</span>
                     </div>
                     <div class="info-row">
-                        <span><strong>Payment Method:</strong></span>
-                        <span>${getPaymentTypeText(completedPaymentType.value)}</span>
+                        <span><strong>Payments:</strong></span>
+                        <span>${completedPayments.value.map((payment) =>
+                            `${getPaymentTypeText(payment.payment_type)}: ${page.props.currency || "Rs."}${payment.amount}`
+                        ).join("<br>")}</span>
                     </div>
                 </div>
 
@@ -3210,6 +3243,16 @@ const printReceipt = () => {
         <span>Paid:</span>
         <span>${page.props.currency || "Rs."} ${completedPaid.value}</span>
     </div>
+
+    ${[0, 1]
+      .filter((paymentType) => getCompletedPaymentAmount(paymentType) > 0)
+      .map((paymentType) => `
+    <div class="total-row">
+        <span>${getPaymentTypeText(paymentType)} Paid:</span>
+        <span>${page.props.currency || "Rs."} ${getCompletedPaymentAmount(paymentType).toFixed(2)}</span>
+    </div>
+    `)
+      .join("")}
 
     <div class="total-row" style="font-weight: bold;">
         <span>
@@ -3610,7 +3653,7 @@ select.no-arrow::-ms-expand {
 .pos-main-grid {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr) 520px;
-  grid-template-rows: var(--cart-row-height, 420px) minmax(0, 1fr);
+  grid-template-rows: var(--cart-row-height, 520px) minmax(0, 1fr);
   gap: 1rem;
   align-items: stretch;
   min-height: 0;
