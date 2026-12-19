@@ -239,7 +239,7 @@ class SaleController extends Controller
             'customer_id' => 'nullable|exists:customers,id',
             'payments' => 'required|array|min:1',
             'payments.*.payment_type' => 'required|in:0,1,2',
-            'payments.*.amount' => 'required|numeric|min:0',
+            'payments.*.amount' => 'required|numeric|min:0.01',
         ]);
 
         try {
@@ -299,17 +299,33 @@ class SaleController extends Controller
                 ? $totalAmount * (min($discountValue, 100) / 100)
                 : $discountValue;
             $discount = round(max(0, min($discount, $totalAmount)), 2);
-            $netAmount = $totalAmount - $discount;
+            $netAmount = round($totalAmount - $discount, 2);
 
-            // Credit payments do not reduce the amount the customer owes.
-            $totalPaid = collect($request->payments)
-                ->where('payment_type', '!=', 2)
-                ->sum('amount');
-            $balance = $netAmount - $totalPaid;
-
+            // Cash and card payments reduce the amount paid now.
+            // Credit payments are recorded separately and remain the customer's balance.
+            $cashPayments = collect($request->payments)
+                ->where('payment_type', 0)
+                ->sum(fn ($payment) => round((float) $payment['amount'], 2));
+            $cardPayments = collect($request->payments)
+                ->where('payment_type', 1)
+                ->sum(fn ($payment) => round((float) $payment['amount'], 2));
             $creditPayments = collect($request->payments)
                 ->where('payment_type', 2)
-                ->sum('amount');
+                ->sum(fn ($payment) => round((float) $payment['amount'], 2));
+            $totalPaid = (float) $cashPayments + (float) $cardPayments;
+            $balance = round($netAmount - $totalPaid, 2);
+
+            if ((float) $cardPayments > $netAmount) {
+                throw ValidationException::withMessages([
+                    'payments' => 'Card payments cannot exceed the invoice amount.',
+                ]);
+            }
+
+            if ((float) $cardPayments > $netAmount - (float) $cashPayments) {
+                throw ValidationException::withMessages([
+                    'payments' => 'Card payments cannot overlap with other payment amounts.',
+                ]);
+            }
 
             if ($creditPayments > 0) {
                 if (!$request->customer_id) {
@@ -450,7 +466,10 @@ class SaleController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
             report($e);
-            return back()->withErrors(['error' => 'Sale failed. No stock changes were saved.']);
+            $message = app()->environment('local')
+                ? 'Sale failed: ' . $e->getMessage()
+                : 'Sale failed. No stock changes were saved.';
+            return back()->withErrors(['error' => $message]);
         }
     }
 
@@ -727,9 +746,9 @@ class SaleController extends Controller
                     'customer',
                     'user',
                     'products.product',
+                    'payments',
                     'returns.products',
                     'returns.replacements',
-                    // 'payments', // <--- Add payments relationship
                 ]);
 
             if ($search !== '') {
@@ -760,6 +779,12 @@ class SaleController extends Controller
                     return $ret->products->sum(fn($p) => (float) ($p->total ?? 0));
                 });
                 $netAfterReturn = max(0, ($sale->net_amount ?? 0) - $returnedTotal);
+                $payments = $sale->payments->map(function ($payment) {
+                    return [
+                        'payment_type' => (int) $payment->payment_type,
+                        'amount' => (float) $payment->amount,
+                    ];
+                })->values();
 
                 return [
                     'id' => $sale->id,
@@ -768,6 +793,9 @@ class SaleController extends Controller
                     'price_type' => $sale->price_type,
                     'customer' => $sale->customer,
                     'products' => $sale->products,
+                    'payments' => $payments,
+                    'cash_paid' => round($payments->where('payment_type', 0)->sum('amount'), 2),
+                    'card_paid' => round($payments->where('payment_type', 1)->sum('amount'), 2),
                     'total_amount' => $sale->total_amount,
                     'discount' => $sale->discount,
                     'net_amount' => $sale->net_amount,
@@ -776,12 +804,6 @@ class SaleController extends Controller
                     'returns_count' => $sale->returns->count(),
                     'returns_total' => round($returnedTotal, 2),
                     'net_after_return' => round($netAfterReturn, 2),
-                    // 'payments' => $sale->payments->map(function ($payment) {
-                    //     return [
-                    //         'payment_type' => $payment->payment_type,
-                    //         'amount' => $payment->amount,
-                    //     ];
-                    // }),
                 ];
             });
 
