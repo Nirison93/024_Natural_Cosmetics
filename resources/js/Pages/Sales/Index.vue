@@ -1433,21 +1433,39 @@
 
         <div class="mt-4 space-y-2 rounded-lg bg-gray-50 p-4 text-sm">
           <div class="flex justify-between text-gray-700">
-            <span>Expected Balance</span>
+            <span>Opening Balance</span>
             <span class="font-semibold">
-              {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.expected_balance || 0).toFixed(2) }}
+              {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.opening_balance || 0).toFixed(2) }}
             </span>
           </div>
           <div class="flex justify-between text-gray-700">
-            <span>Sales Total</span>
+            <span>Cash Sales</span>
             <span class="font-semibold">
-              {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.sales_total || 0).toFixed(2) }}
+              {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.cash_sales || 0).toFixed(2) }}
+            </span>
+          </div>
+          <div class="flex justify-between text-gray-700">
+            <span>Card Sales</span>
+            <span class="font-semibold">
+              {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.card_sales || 0).toFixed(2) }}
+            </span>
+          </div>
+          <div class="flex justify-between text-gray-700">
+            <span>Customer Credit</span>
+            <span class="font-semibold">
+              {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.customer_credit || 0).toFixed(2) }}
             </span>
           </div>
           <div class="flex justify-between text-gray-700">
             <span>Cash Expenses</span>
             <span class="font-semibold">
               {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.cash_expenses || 0).toFixed(2) }}
+            </span>
+          </div>
+          <div class="flex justify-between border-t border-gray-200 pt-2 text-gray-800">
+            <span>Expected Cash Balance</span>
+            <span class="font-semibold">
+              {{ page.props.currency || 'Rs.' }} {{ Number(cashDrawerSummary.expected_balance || 0).toFixed(2) }}
             </span>
           </div>
         </div>
@@ -1733,6 +1751,10 @@ const props = defineProps({
   cashDrawerSummary: {
     type: Object,
     default: () => ({
+      opening_balance: 0,
+      cash_sales: 0,
+      card_sales: 0,
+      customer_credit: 0,
       sales_total: 0,
       cash_expenses: 0,
       expected_balance: 0,
