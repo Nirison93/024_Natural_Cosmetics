@@ -15,9 +15,8 @@ use App\Models\BillSetting;
 use App\Models\Discount;
 use App\Models\Quotation;
 use App\Models\CashDrawer;
-use App\Models\Expense;
-use App\Models\ShopExpense;
 use App\Services\BatchInventoryService;
+use App\Services\CashDrawerSummaryService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +27,10 @@ use Carbon\Carbon;
 class SaleController extends Controller
 {
 
-      public function index(BatchInventoryService $batchInventory)
+      public function index(
+          BatchInventoryService $batchInventory,
+          CashDrawerSummaryService $cashDrawerSummaryService
+      )
     {
           $today = Carbon::today()->toDateString();
         $userId = Auth::id();
@@ -125,36 +127,21 @@ class SaleController extends Controller
             ->orderByDesc('opened_at')
             ->first();
 
-        if ($cashDrawer && $cashDrawer->opened_at) {
-            $salesTotal = (float) Sale::where('user_id', $userId)
-                ->whereBetween('created_at', [$cashDrawer->opened_at, now()])
-                ->sum('net_amount');
-
-            $cashExpenses = (float) Expense::where('user_id', $userId)
-                ->whereBetween('created_at', [$cashDrawer->opened_at, now()])
-                ->where('payment_type', 0)
-                ->sum('amount');
-            $cashExpenses += (float) ShopExpense::where('added_by', $userId)
-                ->whereBetween('created_at', [$cashDrawer->opened_at, now()])
-                ->where('payment_method', 'Cash')
-                ->sum('amount');
-        } else {
-            $salesTotal = (float) Sale::where('user_id', $userId)
-                ->whereDate('sale_date', $today)
-                ->sum('net_amount');
-
-            $cashExpenses = (float) Expense::where('user_id', $userId)
-                ->whereDate('expense_date', $today)
-                ->where('payment_type', 0)
-                ->sum('amount');
-            $cashExpenses += (float) ShopExpense::where('added_by', $userId)
-                ->whereDate('expense_date', $today)
-                ->where('payment_method', 'Cash')
-                ->sum('amount');
-        }
-
         $openingBalance = $cashDrawer ? (float) $cashDrawer->opening_balance : 0;
-        $expectedBalance = $openingBalance + $salesTotal - $cashExpenses;
+        $cashDrawerSummary = $cashDrawer && $cashDrawer->opened_at
+            ? $cashDrawerSummaryService->buildForPeriod(
+                $userId,
+                $cashDrawer->opened_at,
+                now(),
+                $openingBalance
+            )
+            : $cashDrawerSummaryService->buildForDate(
+                $userId,
+                $today,
+                $openingBalance
+            );
+
+        $expectedBalance = $cashDrawerSummary['expected_balance'];
         $difference = $cashDrawer && $cashDrawer->closing_balance !== null
             ? (float) $cashDrawer->closing_balance - $expectedBalance
             : null;
@@ -197,12 +184,9 @@ class SaleController extends Controller
             'currencySymbol' => $currencySymbol,
             'quotations' => $quotations,
             'cashDrawer' => $cashDrawer,
-            'cashDrawerSummary' => [
-                'sales_total' => $salesTotal,
-                'cash_expenses' => $cashExpenses,
-                'expected_balance' => $expectedBalance,
+            'cashDrawerSummary' => array_merge($cashDrawerSummary, [
                 'difference' => $difference,
-            ],
+            ]),
         ]);
     }
 

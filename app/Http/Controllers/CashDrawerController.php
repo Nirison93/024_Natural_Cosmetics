@@ -3,9 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashDrawer;
-use App\Models\Expense;
-use App\Models\Sale;
-use App\Models\ShopExpense;
+use App\Services\CashDrawerSummaryService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -61,7 +59,7 @@ class CashDrawerController extends Controller
         return redirect()->route('sales.index')->with('success', 'Opening balance saved successfully.');
     }
 
-    public function close(Request $request)
+    public function close(Request $request, CashDrawerSummaryService $summaryService)
     {
         $validated = $request->validate($this->denominationRules('closing_denominations'));
         $closingDenominations = $validated['closing_denominations'];
@@ -86,7 +84,12 @@ class CashDrawerController extends Controller
             ]);
         }
 
-        $summary = $this->buildSummary($userId, $drawer);
+        $summary = $summaryService->buildForPeriod(
+            $userId,
+            $drawer->opened_at ?? $drawer->created_at,
+            now(),
+            (float) $drawer->opening_balance
+        );
 
         $drawer->update([
             'closing_balance' => $closingBalance,
@@ -123,28 +126,4 @@ class CashDrawerController extends Controller
         );
     }
 
-    private function buildSummary(int $userId, CashDrawer $drawer): array
-    {
-        $sessionStart = $drawer->opened_at ?? $drawer->created_at;
-        $sessionEnd = now();
-
-        $salesTotal = (float) Sale::where('user_id', $userId)
-            ->whereBetween('created_at', [$sessionStart, $sessionEnd])
-            ->sum('net_amount');
-
-        $cashExpenses = (float) Expense::where('user_id', $userId)
-            ->whereBetween('created_at', [$sessionStart, $sessionEnd])
-            ->where('payment_type', 0)
-            ->sum('amount');
-        $cashExpenses += (float) ShopExpense::where('added_by', $userId)
-            ->whereBetween('created_at', [$sessionStart, $sessionEnd])
-            ->where('payment_method', 'Cash')
-            ->sum('amount');
-
-        return [
-            'sales_total' => $salesTotal,
-            'cash_expenses' => $cashExpenses,
-            'expected_balance' => (float) $drawer->opening_balance + $salesTotal - $cashExpenses,
-        ];
-    }
 }
